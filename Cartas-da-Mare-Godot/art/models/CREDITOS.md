@@ -10,7 +10,7 @@ Os dois modelos da tevy foram convertidos para remover a compressão de geometri
 
 Todos os modelos da tevy abaixo estão sob [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). As malhas foram convertidas para o Godot e tiveram escala, orientação ou montagem adaptadas.
 
-- [Fishing Trawler](https://tevy.dev/models/fishing-trawler), [Lighthouse](https://tevy.dev/models/lighthouse), [Wooden Lake Jetty](https://tevy.dev/models/wooden-jetty) e [Falu Red Boathouse](https://tevy.dev/models/boathouse).
+-  [Lighthouse](https://tevy.dev/models/lighthouse), [Wooden Lake Jetty](https://tevy.dev/models/wooden-jetty) e [Falu Red Boathouse](https://tevy.dev/models/boathouse).
 - [Granite Cliff Face](https://tevy.dev/models/cliff-face), [Medium Limestone Boulder](https://tevy.dev/models/limestone-boulder-medium) e [Apple Tree](https://tevy.dev/models/apple-tree).
 - [Spruce Log Pile](https://tevy.dev/models/log-pile), [Wooden Crate](https://tevy.dev/models/wooden-crate), [Wood-Fired Pizza Oven](https://tevy.dev/models/pizza-oven), [Radio Mast Camp](https://tevy.dev/models/radio-mast-camp) e [Storm Lantern](https://tevy.dev/models/storm-lantern).
 - [Manta Ray](https://tevy.dev/models/manta-ray), com a animação de nado original.
@@ -23,3 +23,5 @@ Modelos adicionais da Animundo sob [CC BY 4.0](https://creativecommons.org/licen
 
 - [Herring gull by Animundo (animundo.app)](https://animundo.app/animals/herring_gull/).
 - [Parrotfish by Animundo (animundo.app)](https://animundo.app/animals/parrotfish/).
+
+- [Cabin Fishing Boat](https://3dassets.dev/assets/harbor-and-tackle-cabin-fishing-boat-686960fe), de 3DAssets.dev, CC0 1.0. Conversão da malha para o Godot e ajustes na escala, orientação e linha d’água.

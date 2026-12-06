@@ -2,19 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cv4seqhqnlnbj"
-path="res://.godot/imported/trawler_nrm1.png-d4b6ec890c85b9f7c6b9f8918b771516.ctex"
+uid="uid://cfiih8a3tmdq5"
+path="res://.godot/imported/icon-settings.svg-345638a6ff02c13e495f210e01b35ff3.ctex"
 metadata={
 "vram_texture": false
-}
-generator_parameters={
-"md5": "ba9f491fcf761f0bf07e27a15fde9454"
 }
 
 [deps]
 
-source_file="res://art/models/trawler_nrm1.png"
-dest_files=["res://.godot/imported/trawler_nrm1.png-d4b6ec890c85b9f7c6b9f8918b771516.ctex"]
+source_file="res://art/icon-settings.svg"
+dest_files=["res://.godot/imported/icon-settings.svg-345638a6ff02c13e495f210e01b35ff3.ctex"]
 
 [params]
 
@@ -26,7 +23,7 @@ compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0
-mipmaps/generate=true
+mipmaps/generate=false
 mipmaps/limit=-1
 roughness/mode=0
 roughness/src_normal=""
@@ -41,3 +38,6 @@ process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
 detect_3d/compress_to=1
+svg/scale=1.0
+editor/scale_with_editor_scale=false
+editor/convert_colors_with_editor_theme=false

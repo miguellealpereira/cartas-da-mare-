@@ -11,7 +11,7 @@ const COASTAL_MODELS = preload("res://coastal_models.gd")
 const MARINE_MODELS = preload("res://marine_models.gd")
 const LANDSCAPE = preload("res://landscape.gd")
 const MODELS = preload("res://imported_models.gd")
-const TRAWLER_MODEL = preload("res://art/models/trawler.glb")
+const FISHING_BOAT = preload("res://art/models/coastal_fishing_boat.glb")
 const LIGHTHOUSE_MODEL = preload("res://art/models/lighthouse.glb")
 const JETTY_MODEL = preload("res://art/models/jetty.glb")
 const BOATHOUSE_MODEL = preload("res://art/models/boathouse.glb")
@@ -31,7 +31,8 @@ const DEPARTURE_PORT := 4
 const LIGHTHOUSE_PORT := 3
 const WAKE_POINTS := 10
 const WAKE_LIFETIME := 1.9
-const MOBILE_SCALES := [0.60, 0.70, 0.80]
+const GRAPHICS_PATH := "user://graphics.cfg"
+const RESOLUTION_SCALES := [0.62, 0.80, 1.0]
 const LIMITS = Rect2(-465, -625, 935, 950)
 
 var data: Dictionary
@@ -65,6 +66,10 @@ var wake_uniform := PackedVector4Array()
 var wake_sample_at := 0.0
 var coast_positions := PackedVector2Array()
 var weather_random := RandomNumberGenerator.new()
+var graphics_mode := 0
+var frame_limit := 30
+var smooth_edges := false
+var cast_sun_shadows := false
 var quality_level := 1
 var quality_window := 0.0
 var quality_frames := 0
@@ -102,10 +107,8 @@ var film: Dictionary
 var chasing := false
 
 func _ready() -> void:
-	if mobile_profile:
-		Engine.max_fps = 30
-		get_viewport().msaa_3d = Viewport.MSAA_DISABLED
-		get_viewport().scaling_3d_scale = MOBILE_SCALES[quality_level]
+	get_tree().quit_on_go_back = false
+	load_graphics()
 	data = JSON.parse_string(FileAccess.get_file_as_string("res://world.json"))
 	ports = data.ports
 	for site in ports:
@@ -114,6 +117,7 @@ func _ready() -> void:
 	weather_random.randomize()
 	build_sky()
 	build_sea()
+	apply_graphics()
 	for i in ports.size():
 		build_port(ports[i], i)
 	build_pickups()
@@ -207,7 +211,7 @@ func update_mooring() -> void:
 		return
 	var port := at(ports[LIGHTHOUSE_PORT if title_open else DEPARTURE_PORT])
 	var cleat := port + Vector3(1.25 if title_open else -1.25,1.15,0.18)
-	var tie := float_body.to_global(Vector3(2.25,0.55,0))
+	var tie := float_body.to_global(Vector3(1.91,0.55,0))
 	var line := cleat - tie
 	mooring.position = (cleat + tie) * 0.5
 	mooring.transform.basis = Basis(Quaternion(Vector3.UP,line.normalized())).scaled_local(Vector3(1,line.length(),1))
@@ -373,7 +377,6 @@ func build_sky() -> void:
 	lighting = DirectionalLight3D.new()
 	lighting.rotation_degrees = Vector3(-42, -36, 0)
 	lighting.light_color = Color("#ffe1b7")
-	lighting.shadow_enabled = not mobile_profile
 	lighting.directional_shadow_max_distance = 95
 	add_child(lighting)
 
@@ -410,7 +413,6 @@ func build_sea() -> void:
 	sea_material = ShaderMaterial.new()
 	sea_material.shader = SEA
 	sea_material.set_shader_parameter("water_grain", preload("res://water-grain.png"))
-	sea_material.set_shader_parameter("high_detail", not mobile_profile or quality_level > 0)
 	sea_material.set_shader_parameter("foam_noise", preload("res://clouds.png"))
 	wake_uniform.resize(WAKE_POINTS)
 	sea_material.set_shader_parameter("coast_centers", coast_positions)
@@ -474,9 +476,9 @@ func build_boat() -> void:
 	add_child(boat)
 	float_body = Node3D.new()
 	boat.add_child(float_body)
-	MODELS.place(TRAWLER_MODEL, float_body, Vector3(-0.15, -0.04, 0), Vector3(0.205, 0.19, 0.16), PI / 2.0)
+	MODELS.place(FISHING_BOAT, float_body, Vector3(-0.04, -0.30, 0), Vector3(0.86, 0.78, 0.85), PI / 2.0)
 	bow_lamp = SpotLight3D.new()
-	bow_lamp.position = Vector3(1.37, 1.10, 0)
+	bow_lamp.position = Vector3(0.85, 1.06, 0)
 	bow_lamp.rotation_degrees.y = -90
 	bow_lamp.light_color = Color("#ffce82")
 	bow_lamp.light_energy = 2.0
@@ -543,10 +545,10 @@ func hull_thrust_factor(forward_direction: Vector3) -> float:
 
 func float_hull(delta: float, direction: Vector3) -> void:
 	var side := Vector3(-direction.z,0,direction.x)
-	var fore := wave(boat.position + direction*2.4)
-	var aft := wave(boat.position - direction*1.9)
-	var port := wave(boat.position + side*1.05)
-	var starboard := wave(boat.position - side*1.05)
+	var fore := wave(boat.position + direction*1.85)
+	var aft := wave(boat.position - direction*1.62)
+	var port := wave(boat.position + side*0.82)
+	var starboard := wave(boat.position - side*0.82)
 	var energy := current_weather() * wave_exposure(boat.position)
 	var trim := clampf((fore-aft)*0.24+sin(time*2.8)*energy*0.072,-0.42,0.42)
 	var heel := clampf((port-starboard)*0.38+sin(time*2.0+0.7)*energy*0.14,-0.49,0.49)
@@ -562,7 +564,7 @@ func update_wake(direction: Vector3) -> void:
 	while not trail_history.is_empty() and time - trail_history.back().z > WAKE_LIFETIME:
 		trail_history.pop_back()
 	var moving := chasing and absf(speed) > 2.4
-	var stern := boat.position - direction * (1.46 if speed >= 0.0 else -1.2)
+	var stern := boat.position - direction * (1.91 if speed >= 0.0 else -1.6)
 	var current := Vector4(stern.x, stern.z, time, clampf(absf(speed) / 22.0, 0, 1))
 	var count := 0
 	if moving:
@@ -623,8 +625,40 @@ func storm_direction() -> Vector2:
 	var bearing: float = -0.95 if title_open else state.front_bearing
 	return Vector2(cos(bearing),sin(bearing))
 
+func load_graphics() -> void:
+	var settings := ConfigFile.new()
+	settings.load(GRAPHICS_PATH)
+	graphics_mode = clampi(int(settings.get_value("video", "preset", 0 if mobile_profile else 3)), 0, 3)
+	frame_limit = 60 if int(settings.get_value("video", "fps", 30 if mobile_profile else 60)) == 60 else 30
+	smooth_edges = bool(settings.get_value("video", "antialiasing", not mobile_profile))
+	cast_sun_shadows = bool(settings.get_value("video", "shadows", not mobile_profile))
+
+func change_graphics(option: String, value: int) -> void:
+	match option:
+		"preset": graphics_mode = value
+		"fps": frame_limit = value
+		"antialiasing": smooth_edges = bool(value)
+		"shadows": cast_sun_shadows = bool(value)
+	apply_graphics()
+	var settings := ConfigFile.new()
+	settings.set_value("video", "preset", graphics_mode)
+	settings.set_value("video", "fps", frame_limit)
+	settings.set_value("video", "antialiasing", smooth_edges)
+	settings.set_value("video", "shadows", cast_sun_shadows)
+	if settings.save(GRAPHICS_PATH) != OK:
+		hud.notice("Não foi possível salvar as opções gráficas.")
+
+func apply_graphics() -> void:
+	Engine.max_fps = frame_limit
+	get_viewport().msaa_3d = Viewport.MSAA_2X if smooth_edges else Viewport.MSAA_DISABLED
+	lighting.shadow_enabled = cast_sun_shadows
+	quality_good_windows = 0
+	quality_window = 0.0
+	quality_frames = 0
+	set_quality(1 if graphics_mode == 0 else graphics_mode - 1)
+
 func _process(delta: float) -> void:
-	if not mobile_profile or not is_visible_in_tree() or hud == null:
+	if graphics_mode != 0 or not is_visible_in_tree() or hud == null:
 		return
 	if hud.modal_open() or not film.is_empty() or delta >= 0.24:
 		quality_window = 0.0
@@ -635,12 +669,13 @@ func _process(delta: float) -> void:
 	if quality_window < 4.0:
 		return
 	var average := quality_window / quality_frames
+	var budget := 1.0 / frame_limit
 	quality_window = 0.0
 	quality_frames = 0
-	if average > 0.041:
+	if average > budget * 1.22:
 		quality_good_windows = 0
 		set_quality(quality_level - 1)
-	elif average < 0.035:
+	elif average < budget * 1.06:
 		quality_good_windows += 1
 		if quality_good_windows >= 4:
 			quality_good_windows = 0
@@ -649,12 +684,17 @@ func _process(delta: float) -> void:
 		quality_good_windows = 0
 
 func set_quality(level: int) -> void:
-	var next := clampi(level, 0, MOBILE_SCALES.size()-1)
-	if next != quality_level:
-		quality_level = next
-		get_viewport().scaling_3d_scale = MOBILE_SCALES[next]
-		if sea_material != null:
-			sea_material.set_shader_parameter("high_detail", next > 0)
+	quality_level = clampi(level, 0, RESOLUTION_SCALES.size() - 1)
+	get_viewport().scaling_3d_scale = RESOLUTION_SCALES[quality_level]
+	sea_material.set_shader_parameter("high_detail", quality_level > 0)
+
+func return_to_title() -> void:
+	save_game()
+	get_tree().call_deferred("reload_current_scene")
+
+func quit_game() -> void:
+	save_game()
+	get_tree().quit()
 
 func forward(yaw: float) -> Vector3:
 	return Vector3(cos(yaw), 0, sin(yaw))
@@ -1061,5 +1101,7 @@ func save_game() -> void:
 	DirAccess.rename_absolute(SAVE_PATH + ".next", SAVE_PATH)
 
 func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST and hud != null:
+		hud.go_back()
 	if (what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_WM_CLOSE_REQUEST) and boat != null:
 		save_game()

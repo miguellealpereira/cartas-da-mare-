@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://ddkdl61ni4tnr"
-path="res://.godot/imported/trawler.glb-098d12c5fe45c7b99c5dcbad902ddf4c.scn"
+uid="uid://b0euctc3is4m8"
+path="res://.godot/imported/coastal_fishing_boat.glb-0379643cf9c6598e76bb5d2ce1a037ae.scn"
 
 [deps]
 
-source_file="res://art/models/trawler.glb"
-dest_files=["res://.godot/imported/trawler.glb-098d12c5fe45c7b99c5dcbad902ddf4c.scn"]
+source_file="res://art/models/coastal_fishing_boat.glb"
+dest_files=["res://.godot/imported/coastal_fishing_boat.glb-0379643cf9c6598e76bb5d2ce1a037ae.scn"]
 
 [params]
 

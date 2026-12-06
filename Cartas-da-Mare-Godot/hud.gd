@@ -53,10 +53,11 @@ func _ready() -> void:
 	var tools := HBoxContainer.new()
 	tools.add_theme_constant_override("separation",9)
 	navigation.add_child(tools)
-	place(tools,1,0,1,0,-196,17,-18,72)
+	place(tools,1,0,1,0,-257,17,-18,72)
 	view_button = icon_action(tools,preload("res://art/icon-camera.svg"),"Câmera panorâmica",game.toggle_panorama)
 	icon_action(tools,preload("res://art/icon-diary.svg"),"Diário de bordo",open_journal)
 	icon_action(tools,preload("res://art/icon-chart.svg"),"Carta náutica",open_chart)
+	icon_action(tools,preload("res://art/icon-settings.svg"),"Opções",open_options)
 
 	route_label = label("",18,GOLD)
 	route_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -155,17 +156,26 @@ func _ready() -> void:
 	wordmark.add_theme_constant_override("shadow_offset_y", 3)
 	wordmark.add_theme_constant_override("shadow_outline_size", 9)
 	title_menu.add_child(wordmark)
-	play_button = action(title_menu,"Jogar",game.enter_game)
-	play_button.custom_minimum_size = Vector2(204,52)
-	play_button.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	play_button.add_theme_stylebox_override("normal", style(Color("#19283bba"), 5, 12, Color("#c8ab80")))
-	play_button.add_theme_stylebox_override("hover", style(Color("#31445be3"), 5, 12, Color("#ffe5ad")))
-	play_button.add_theme_stylebox_override("pressed", style(Color("#a78053"), 5, 12, Color("#ffe5ad")))
-	play_button.add_theme_color_override("font_color", CREAM)
-	play_button.add_theme_color_override("font_focus_color", CREAM)
-	play_button.add_theme_color_override("font_hover_color", CREAM)
-	play_button.add_theme_color_override("font_pressed_color", Color("#0d1722"))
+	var title_actions := HBoxContainer.new()
+	title_actions.add_theme_constant_override("separation", 9)
+	title_menu.add_child(title_actions)
+	play_button = title_action(title_actions, "Jogar", game.enter_game, 135)
+	title_action(title_actions, "Opções", open_options, 110)
+	title_action(title_actions, "Sair", game.quit_game, 87)
 	refresh()
+
+func title_action(parent: Control, text: String, callback: Callable, width: float) -> Button:
+	var button := action(parent, text, callback)
+	button.custom_minimum_size = Vector2(width, 52)
+	button.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	button.add_theme_stylebox_override("normal", style(Color("#19283bba"), 5, 12, Color("#c8ab80")))
+	button.add_theme_stylebox_override("hover", style(Color("#31445be3"), 5, 12, Color("#ffe5ad")))
+	button.add_theme_stylebox_override("pressed", style(Color("#a78053"), 5, 12, Color("#ffe5ad")))
+	button.add_theme_color_override("font_color", CREAM)
+	button.add_theme_color_override("font_focus_color", CREAM)
+	button.add_theme_color_override("font_hover_color", CREAM)
+	button.add_theme_color_override("font_pressed_color", Color("#0d1722"))
+	return button
 
 func place(control: Control, left: float, top: float, right: float, bottom: float, x1: float, y1: float, x2: float, y2: float) -> void:
 	control.anchor_left = left
@@ -279,6 +289,9 @@ func close_modal() -> void:
 	if harbor_overlay.visible:
 		harbor_overlay.hide()
 		game.leave_dock()
+	if game.title_open:
+		show_title()
+	else:
 		navigation.show()
 
 func release_helm() -> void:
@@ -317,6 +330,39 @@ func open_panel(kicker: String, title: String, wide: bool = false) -> void:
 	texts.add_child(heading)
 	action(header,"Voltar",close_modal)
 	(content.get_parent() as ScrollContainer).set_deferred("scroll_vertical",0)
+
+func open_options() -> void:
+	title_menu.hide()
+	navigation.hide()
+	open_panel("MENU" if game.title_open else "JOGO PAUSADO", "Opções gráficas")
+	graphics_row("Qualidade", "preset",
+		["Automática", "Desempenho", "Equilibrada", "Alta"], [0, 1, 2, 3], game.graphics_mode)
+	paragraph(content, "A qualidade ajusta a resolução 3D e o detalhe da água. Automática acompanha a fluidez.", BROWN)
+	graphics_row("Limite de FPS", "fps", ["30 FPS", "60 FPS"], [30, 60], game.frame_limit)
+	graphics_row("Suavizar bordas", "antialiasing", ["Desligado", "MSAA 2×"], [0, 1], int(game.smooth_edges))
+	graphics_row("Sombras do sol", "shadows", ["Desligadas", "Ligadas"], [0, 1], int(game.cast_sun_shadows))
+	if not game.title_open:
+		var exit_actions := HBoxContainer.new()
+		exit_actions.alignment = BoxContainer.ALIGNMENT_END
+		exit_actions.add_theme_constant_override("separation", 10)
+		content.add_child(exit_actions)
+		action(exit_actions, "Voltar ao menu", game.return_to_title)
+		action(exit_actions, "Sair do jogo", game.quit_game)
+
+func graphics_row(title: String, key: String, captions: Array, values: Array, selected: int) -> void:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 7)
+	content.add_child(row)
+	var heading := label(title, 16, BROWN)
+	heading.custom_minimum_size.x = 140
+	heading.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	row.add_child(heading)
+	var choices := ButtonGroup.new()
+	for i in captions.size():
+		var choice := action(row, captions[i], game.change_graphics.bind(key, values[i]))
+		choice.toggle_mode = true
+		choice.button_group = choices
+		choice.button_pressed = values[i] == selected
 
 func message(kicker: String, title: String, text: String) -> void:
 	open_panel(kicker,title)
@@ -570,16 +616,20 @@ func steer_at(position: Vector2) -> void:
 	helm = ((position-center) / 39.0).limit_length()
 	knob.position = (wheel.size-knob.size)*0.5 + helm*30.0
 
+func go_back() -> void:
+	if not game.film.is_empty():
+		game.advance_film(true)
+	elif modal_open():
+		close_modal()
+	elif not game.title_open:
+		open_options()
+
 func _input(event: InputEvent) -> void:
-	if game.title_open:
-		return
 	if event.is_action_pressed("ui_cancel"):
-		if not game.film.is_empty():
-			game.advance_film(true)
-			get_viewport().set_input_as_handled()
-		elif modal_open():
-			close_modal()
-			get_viewport().set_input_as_handled()
+		go_back()
+		get_viewport().set_input_as_handled()
+		return
+	if game.title_open:
 		return
 	if modal_open() or not game.film.is_empty():
 		return
