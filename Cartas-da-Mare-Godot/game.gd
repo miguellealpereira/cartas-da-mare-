@@ -4,6 +4,7 @@ const SAVE_PATH = "user://cartas.json"
 const PAINT = preload("res://paint.gdshader")
 const SEA = preload("res://sea.gdshader")
 const SKY = preload("res://sky.gdshader")
+const BEAM_SHADER = preload("res://lighthouse_beam.gdshader")
 const HUD = preload("res://hud.gd")
 const VOYAGE = preload("res://voyage.gd")
 const WORLD = Vector2(410, 485)
@@ -48,6 +49,7 @@ var quality_good_windows := 0
 var surf: AudioStreamPlayer
 var music: AudioStreamPlayer
 var title_music: AudioStreamPlayer
+var title_beam: MeshInstance3D
 var title_open := true
 var title_elapsed := 0.0
 var starting_hull_position := Vector3.ZERO
@@ -91,6 +93,7 @@ func _ready() -> void:
 	build_boat()
 	build_courier()
 	build_mooring()
+	build_title_beam()
 	restore()
 	if not state.boarded:
 		boat.position = at(ports[DEPARTURE_PORT]) + Vector3(-1.82,0.0,3.05)
@@ -142,8 +145,8 @@ func _ready() -> void:
 
 func place_title_boat() -> void:
 	var port := at(ports[LIGHTHOUSE_PORT])
-	boat.position = port + Vector3(-2.25,0,3.1)
-	heading = -0.92
+	boat.position = port + Vector3(2.1,0,3.45)
+	heading = -2.01
 	camera_heading = heading
 	courier.hide()
 
@@ -177,16 +180,38 @@ func update_mooring() -> void:
 	if not mooring.visible:
 		return
 	var port := at(ports[LIGHTHOUSE_PORT if title_open else DEPARTURE_PORT])
-	var cleat := port + Vector3(-1.25,1.15,0.18)
+	var cleat := port + Vector3(1.25 if title_open else -1.25,1.15,0.18)
 	var tie := float_body.to_global(Vector3(1.56,0.26,0))
 	var line := cleat - tie
 	mooring.position = (cleat + tie) * 0.5
 	mooring.transform.basis = Basis(Quaternion(Vector3.UP,line.normalized())).scaled_local(Vector3(1,line.length(),1))
 
+func build_title_beam() -> void:
+	var geometry := SurfaceTool.new()
+	geometry.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var uv := [Vector2(0,0),Vector2(1,0),Vector2(1,1),Vector2(0,1)]
+	for blade in 3:
+		var axis := Vector3(0,cos(blade * TAU/6.0)*0.72,sin(blade * TAU/6.0))
+		var points := [-axis*0.72,axis*0.72,Vector3(63,-1.4,0)+axis*7.2,Vector3(63,-1.4,0)-axis*7.2]
+		for i in [0,1,2,0,2,3]:
+			geometry.set_uv(uv[i])
+			geometry.add_vertex(points[i])
+	title_beam = MeshInstance3D.new()
+	title_beam.position = at(ports[LIGHTHOUSE_PORT]) + Vector3(1,16.35,-11)
+	title_beam.mesh = geometry.commit()
+	var light_material := ShaderMaterial.new()
+	light_material.shader = BEAM_SHADER
+	title_beam.material_override = light_material
+	title_beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(title_beam)
+
 func enter_game() -> void:
 	if not title_open:
 		return
 	title_open = false
+	title_beam.hide()
+	sea_material.set_shader_parameter("title_sea", 0.0)
+	sky_material.set_shader_parameter("title_sky", 0.0)
 	boat.position = starting_hull_position
 	heading = starting_hull_heading
 	camera_heading = heading
@@ -481,16 +506,18 @@ func wave_exposure(point: Vector3) -> float:
 
 func wave(point: Vector3) -> float:
 	var exposure := wave_exposure(point)
+	if title_open:
+		exposure = pow(exposure, 0.56)
 	var weather := current_weather()
 	var long_wave := sin(point.x * 0.112 + point.z * 0.083 - time * lerpf(1.25, 1.69, weather))
 	var short_wave := sin(-point.x * 0.34 + point.z * 0.245 + time * 1.66)
-	var amplitude := lerpf(0.10, 1.22 + weather * 1.05, exposure)
+	var amplitude := lerpf(0.10, 1.22 + weather * 1.05 + (0.92 if title_open else 0.0), exposure)
 	var shape := long_wave + (long_wave * long_wave - 0.5) * 0.38 * exposure
 	var cross_wave := sin(point.x * 0.071 - point.z * 0.183 - time * 1.12)
 	return shape * amplitude + cross_wave * exposure * (0.29 + weather * 0.31) + short_wave * lerpf(0.07, 0.24 + weather * 0.17, exposure)
 
 func current_weather() -> float:
-	return lerpf(0.14,0.94,smoothstep(0.3,24.0,title_elapsed)) if title_open else float(state.weather)
+	return lerpf(0.37,0.98,smoothstep(0.3,20.0,title_elapsed)) if title_open else float(state.weather)
 
 func hull_thrust_factor(forward_direction: Vector3) -> float:
 	var weather := current_weather()
@@ -652,7 +679,7 @@ func _physics_process(delta: float) -> void:
 		speed = 0.0
 	var direction := forward(heading)
 	float_hull(delta,direction)
-	var visual_clock: float = lerpf(17.25, 18.55, smoothstep(0.0,27.0,title_elapsed)) if title_open else state.clock
+	var visual_clock: float = lerpf(18.42, 19.77, smoothstep(0.0,24.0,title_elapsed)) if title_open else state.clock
 	var sun_angle := (visual_clock - 6.0) * TAU / 24.0
 	var sun_direction := Vector3(cos(sun_angle) * 0.90, sin(sun_angle) * 0.83, -0.37).normalized()
 	var sun := sin(sun_angle)
@@ -661,6 +688,11 @@ func _physics_process(delta: float) -> void:
 	var air := Color("#6e9690").lerp(Color("#29384f"), night).lerp(Color("#ba8063"), sunset * 0.43)
 	var weather := current_weather()
 	air = air.lerp(Color("#4e6871"), weather * 0.72)
+	if title_open:
+		air = Color("#465b80").lerp(Color("#25334c"),weather*0.56)
+		sea_material.set_shader_parameter("title_sea", 1.0)
+		sky_material.set_shader_parameter("title_sky", 1.0)
+		title_beam.rotation.y = -0.18 + sin(title_elapsed*0.19)*0.29
 	var next_sky := Vector3(night, sunset, weather)
 	if last_sky.distance_squared_to(next_sky) > 0.0009 or last_sun.distance_squared_to(sun_direction) > 0.0012:
 		last_sky = next_sky
@@ -676,6 +708,9 @@ func _physics_process(delta: float) -> void:
 	environment.ambient_light_energy = lerpf(0.82, 0.46, night)
 	lighting.light_energy = lerpf(1.18, 0.2, night) * (1.0 - weather * 0.46)
 	lighting.light_color = Color("#fff2d4").lerp(Color("#eca277"), sunset * 0.63).lerp(Color("#86a1d1"),night * 0.79)
+	if title_open:
+		lighting.light_color = Color("#9bc9ff")
+		lighting.light_energy = 0.62
 	lighting.look_at(-sun_direction if sun > -0.02 else sun_direction)
 	beam.rotation = Vector3(-0.18, time * 0.52, 0)
 	water_geometry.position = boat.position
@@ -715,9 +750,9 @@ func update_camera(delta: float) -> void:
 	if title_open:
 		var port := at(ports[LIGHTHOUSE_PORT])
 		var ease := smoothstep(0.0,24.0,title_elapsed)
-		camera.position = port + Vector3(-17.8 + ease*3.1,9.05 - ease*1.05,24.5 - ease*3.7)
-		camera.look_at(port + Vector3(-8.9,5.7,-4.2))
-		camera.fov = 56.0
+		camera.position = port + Vector3(8.5 - ease*2.1,4.2 + sin(title_elapsed*0.6)*0.12,30.0 - ease*2.7)
+		camera.look_at(port + Vector3(16.3,6.3,-8.0))
+		camera.fov = 53.0
 		return
 	if not film.is_empty():
 		film.elapsed += delta

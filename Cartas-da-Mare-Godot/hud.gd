@@ -20,7 +20,7 @@ var book_backdrop: ColorRect
 var card: PanelContainer
 var content: VBoxContainer
 var film_card: PanelContainer
-var title_panel: PanelContainer
+var title_menu: VBoxContainer
 var play_button: Button
 var film_content: VBoxContainer
 var clock_label: Label
@@ -111,18 +111,30 @@ func _ready() -> void:
 	film_content.add_theme_constant_override("separation", 7)
 	film_card.add_child(film_content)
 	film_card.hide()
-	title_panel = PanelContainer.new()
-	title_panel.add_theme_stylebox_override("panel", style(Color("#14282ae8"), 12, 28, Color("#b69566")))
-	layout.add_child(title_panel)
-	place(title_panel, 0.045, 0.23, 0.045, 0.23, 0, 0, 369, 255)
-	var menu := VBoxContainer.new()
-	menu.add_theme_constant_override("separation", 14)
-	title_panel.add_child(menu)
-	menu.add_child(label("ARQUIPÉLAGO DO VIDRO",14,GOLD))
-	menu.add_child(label("Cartas da Maré",43,CREAM))
-	paragraph(menu,"Entre a luz do farol e o vento do mar, uma carta espera a sua vez.",CREAM)
-	play_button = action(menu,"Jogar",game.enter_game)
-	play_button.custom_minimum_size.y = 51
+	title_menu = VBoxContainer.new()
+	title_menu.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	title_menu.add_theme_constant_override("separation", 20)
+	layout.add_child(title_menu)
+	place(title_menu, 0.55, 0.37, 0.55, 0.37, 0, 0, 425, 166)
+	var wordmark := label("Cartas da Maré", 57, Color("#f6ebd6"))
+	var display_serif := SystemFont.new()
+	display_serif.font_names = PackedStringArray(["Noto Serif", "Liberation Serif", "DejaVu Serif", "serif"])
+	wordmark.add_theme_font_override("font", display_serif)
+	wordmark.add_theme_color_override("font_shadow_color", Color("#0a1122cf"))
+	wordmark.add_theme_constant_override("shadow_offset_x", 2)
+	wordmark.add_theme_constant_override("shadow_offset_y", 3)
+	wordmark.add_theme_constant_override("shadow_outline_size", 9)
+	title_menu.add_child(wordmark)
+	play_button = action(title_menu,"Jogar",game.enter_game)
+	play_button.custom_minimum_size = Vector2(204,52)
+	play_button.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	play_button.add_theme_stylebox_override("normal", style(Color("#19283bba"), 5, 12, Color("#c8ab80")))
+	play_button.add_theme_stylebox_override("hover", style(Color("#31445be3"), 5, 12, Color("#ffe5ad")))
+	play_button.add_theme_stylebox_override("pressed", style(Color("#a78053"), 5, 12, Color("#ffe5ad")))
+	play_button.add_theme_color_override("font_color", CREAM)
+	play_button.add_theme_color_override("font_focus_color", CREAM)
+	play_button.add_theme_color_override("font_hover_color", CREAM)
+	play_button.add_theme_color_override("font_pressed_color", Color("#0d1722"))
 	refresh()
 
 func place(control: Control, left: float, top: float, right: float, bottom: float, x1: float, y1: float, x2: float, y2: float) -> void:
@@ -252,11 +264,11 @@ func show_title() -> void:
 	stop_controls()
 	navigation.hide()
 	film_card.hide()
-	title_panel.show()
+	title_menu.show()
 	play_button.grab_focus()
 
 func close_title() -> void:
-	title_panel.hide()
+	title_menu.hide()
 	navigation.show()
 
 func show_film() -> void:

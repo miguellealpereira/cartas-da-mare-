@@ -1,6 +1,7 @@
 shader_type sky;
 
 uniform float night = 0.0;
+uniform float title_sky;
 uniform float sunset = 0.0;
 uniform float weather = 0.0;
 uniform float wind_shift = 0.0;
@@ -44,5 +45,10 @@ void sky() {
 	float star = step(0.991, scatter(floor(stars))) * (1.0 - smoothstep(0.035, 0.30, length(fract(stars) - 0.5)));
 	float moon = smoothstep(0.9997, 0.99986, dot(ray, -sun_direction));
 	sky_color += vec3(0.49, 0.56, 0.64) * (star * 0.75 * height_mask + moon * 0.58) * night * clear_sky * (1.0 - weather);
-	COLOR = sky_color;
+	vec3 ion_blue = mix(vec3(0.03,0.063,0.15), vec3(0.24,0.38,0.61), horizon_fade);
+	float cloud_glow = smoothstep(0.38,0.71,clouds) * height_mask;
+	float gap = smoothstep(0.30,0.78,wisps) * height_mask;
+	ion_blue += vec3(0.08,0.14,0.26) * gap;
+	ion_blue *= (1.0-cloud_glow*0.70);
+	COLOR = mix(sky_color,ion_blue,title_sky*0.90);
 }
