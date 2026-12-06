@@ -7,6 +7,8 @@ const SKY = preload("res://sky.gdshader")
 const BEAM_SHADER = preload("res://lighthouse_beam.gdshader")
 const HUD = preload("res://hud.gd")
 const VOYAGE = preload("res://voyage.gd")
+const COASTAL_MODELS = preload("res://coastal_models.gd")
+const MARINE_MODELS = preload("res://marine_models.gd")
 const LANDSCAPE = preload("res://landscape.gd")
 const SHIPWRIGHT = preload("res://shipwright.gd")
 const SEA_RAIN = preload("res://sea_rain.gd")
@@ -39,6 +41,7 @@ var sky_material: ShaderMaterial
 var sea_material: ShaderMaterial
 var water_geometry: MeshInstance3D
 var mobile_profile := OS.has_feature("mobile") or OS.get_cmdline_user_args().has("--mobile-profile")
+var tree_meshes: Dictionary = {}
 var last_sky := Vector3(-1, -1, -1)
 var last_sun := Vector3.ZERO
 var sky_update_at := 0.0
@@ -415,22 +418,14 @@ func build_port(port: Dictionary, index: int) -> void:
 	LANDSCAPE.coast(self,island,index,port.kind)
 	for i in 4:
 		var bearing := i * 1.39 + index * 0.74
-		var boulder := cone(island, Vector3(cos(bearing)*11.4, 0.6, -10 + sin(bearing)*6.6),
-			2.18, 1.06, 3.4, ["#514b43", "#675c4f", "#776856", "#574e42"][i], 5)
-		boulder.rotation = Vector3(0.09 + i * 0.08, bearing, -0.13)
+		COASTAL_MODELS.rock(self, island, Vector3(cos(bearing) * 11.4, 0.6, -10 + sin(bearing) * 6.6),
+			bearing, ["#514b43", "#675c4f", "#776856", "#574e42"][i])
 	for i in 5:
 		var x := sin((i + index) * 1.71) * (8.4 - i * 0.22)
 		var z := -10.6 - cos(i * 0.81 + index) * 4.8
-		if port.kind == "orchard":
-			block(island, Vector3(x, 4.55, z), Vector3(0.25, 2.5, 0.27), "#5d3c31")
-			cone(island, Vector3(x, 6.18, z), 1.16, 0.46, 2.0, "#8e994d", 6)
-			block(island, Vector3(x + 0.56, 6.24, z + 0.91), Vector3.ONE * 0.22, "#ffaa58", 0.21)
-		else:
-			var size := 0.72 + fmod(float(i + index) * 0.38, 0.55)
-			block(island, Vector3(x, 4.2, z), Vector3(0.29, 1.6, 0.28), "#524a38")
-			for j in 3:
-				cone(island, Vector3(x, 4.7 + j * 0.92 * size, z), (1.38 - j * 0.31) * size, 0.0,
-					2.7 * size, ["#324c3c", "#3b5645", "#44604b"][j], 5)
+		var size := 0.74 + fmod(float(i + index) * 0.38, 0.46)
+		COASTAL_MODELS.tree(self, island, Vector3(x, 3.30, z),
+			i * 7 + index * 13, port.kind == "orchard", size)
 	if port.kind == "lighthouse":
 		cone(island, Vector3(1, 9.2, -11), 1.9, 1.26, 11.8, "#ded0a4", 8)
 		cone(island, Vector3(1, 15.28, -11), 1.85, 1.72, 0.65, "#ab5e49", 8)
@@ -478,21 +473,7 @@ func build_port(port: Dictionary, index: int) -> void:
 		block(island, Vector3(x, 2.48, 0.20), Vector3.ONE * 0.37, "#ffd189", 1.1)
 
 func house(parent: Node3D, base: Vector3, scale_factor: float, roof: String) -> void:
-	var building := Node3D.new()
-	building.position = base
-	building.scale = Vector3.ONE * scale_factor
-	parent.add_child(building)
-	block(building, Vector3(0, 1.23, 0), Vector3(4.6, 2.46, 3.5), "#d9b986")
-	var points: Array[Vector3] = [
-		Vector3(-2.6, 2.32, -2), Vector3(2.6, 2.32, -2), Vector3(0, 4.02, -2),
-		Vector3(-2.6, 2.32, 2), Vector3(2.6, 2.32, 2), Vector3(0, 4.02, 2)]
-	facets(building, points, PackedInt32Array([0,1,2,3,5,4,0,2,5,0,5,3,1,4,5,1,5,2]), roof)
-	for x in [-1.35, 1.35]:
-		block(building, Vector3(x, 1.40, 1.78), Vector3(0.54, 0.68, 0.10), "#ffcf88", 0.82)
-	block(building, Vector3(0, 0.88, 1.77), Vector3(0.71, 1.75, 0.08), "#7b543f")
-	block(building, Vector3(0, 0.09, 1.83), Vector3(4.48, 0.18, 0.11), "#7b6752")
-	for x in [-2.19, 2.19]:
-		block(building, Vector3(x, 1.1, 1.76), Vector3(0.12, 2.20, 0.09), "#8d7157")
+	COASTAL_MODELS.weatherboard(self, parent, base, scale_factor, roof)
 
 func build_boat() -> void:
 	boat = Node3D.new()
@@ -535,26 +516,8 @@ func build_wildlife() -> void:
 		var animal := Node3D.new()
 		add_child(animal)
 		animal_nodes[creature.id] = animal
-		var tint := "#e59059" if creature.id == "phoenix" else "#80c6c8"
-		var body := SphereMesh.new()
-		body.radius = 0.6
-		body.height = 1.2
-		body.radial_segments = 8
-		body.rings = 4
-		var hull := model(animal, body, Vector3.ZERO, tint, 0.22, 0.36)
-		hull.scale = Vector3(4.8, 0.56, 1.0) if creature.id == "whale" else Vector3(1.45, 0.37, 0.65)
-		for side in [-1.0, 1.0]:
-			var wing := Node3D.new()
-			wing.name = "Left" if side < 0 else "Right"
-			animal.add_child(wing)
-			var wing_color := "#f6b768" if creature.id == "phoenix" else "#9ccfcb"
-			var start := -2.0 if creature.id == "whale" else 0.0
-			var points: Array[Vector3] = [Vector3(start+0.35, 0.04, 0), Vector3(start-0.62,0,side*2.2),
-				Vector3(start-1.05,-0.05,side*1.17), Vector3(start-0.75,0,0)]
-			facets(wing,points,PackedInt32Array([0,1,2,0,2,3,2,1,0,3,2,0]),wing_color)
-		if creature.id == "whale":
-			for i in 6:
-				block(animal,Vector3(-1.51+i*0.61,0.26,sin(i*1.8)*0.32),Vector3.ONE*0.14,"#b9ffeb",2.0)
+		animal.hide()
+		MARINE_MODELS.rig(self, animal, creature.id)
 
 func update_lamps() -> void:
 	var lit: bool = title_open or state.chapter >= 4 and not (film.get("port", -1) == 3 and film.get("line", 0) == 0)
@@ -941,13 +904,14 @@ func update_wildlife(delta: float, paused: bool) -> void:
 		if not animal.visible:
 			wildlife_dwell[creature.id] = 0
 			continue
-		var offset := forward(time * 0.46) * 7.0
-		var loft := (4.1 + sin(time * 1.9)) if creature.id == "phoenix" else sin(time * 1.15) * 0.4
-		animal.position = at(creature) + offset + Vector3.UP * loft
-		animal.rotation.y = -time * 0.46 - PI/2.0
-		var strength := 0.65 if creature.id == "phoenix" else 0.24
-		animal.get_node("Left").rotation.x = sin(time * 6.4) * strength
-		animal.get_node("Right").rotation.x = -sin(time * 6.4) * strength
+		var pace := 0.46
+		var radius := 7.0
+		if creature.id == "whale":
+			pace = 0.22
+			radius = 13.0
+		animal.position = at(creature) + forward(time * pace) * radius
+		animal.rotation.y = -time * pace - PI / 2.0
+		MARINE_MODELS.pose(animal, creature.id, time, wave(animal.position))
 		if paused or sea_dist(creature) > 49 or camera.is_position_behind(animal.position) or not camera.is_position_in_frustum(animal.position):
 			wildlife_dwell[creature.id] = 0
 			continue

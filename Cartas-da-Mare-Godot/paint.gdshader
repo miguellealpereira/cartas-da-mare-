@@ -20,5 +20,5 @@ void fragment() {
 	vec3 tint = use_vertex_tint ? COLOR.rgb : finish.rgb;
 	ALBEDO = tint * (1.0 + grain * ((flecks - 0.5) * 0.28 * fleck_gain - seams * 0.2 * seam_gain));
 	ROUGHNESS = 0.87;
-	EMISSION = finish.rgb * glow;
+	EMISSION = tint * glow;
 }
