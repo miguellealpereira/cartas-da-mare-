@@ -1,54 +1,73 @@
 shader_type sky;
 
-uniform float night = 0.0;
+uniform float night;
 uniform float title_sky;
-uniform float sunset = 0.0;
-uniform float weather = 0.0;
-uniform float wind_shift = 0.0;
-uniform vec3 sun_direction = vec3(0.55, 0.42, -0.74);
+uniform float sunset;
+uniform float weather;
+uniform vec2 cloud_drift;
+uniform float front_progress;
+uniform vec2 storm_direction = vec2(0.6,-0.8);
+uniform vec3 sun_direction = vec3(0.55,0.42,-0.74);
 uniform sampler2D cloud_noise : repeat_enable, filter_linear;
 
 float scatter(vec2 point) {
-	return fract(sin(dot(point, vec2(127.1, 311.7))) * 43758.5453);
+	return fract(sin(dot(point,vec2(127.1,311.7))) * 43758.5453);
 }
 
 void sky() {
 	vec3 ray = EYEDIR;
-	float altitude = max(ray.y, 0.0);
-	float horizon_fade = 1.0 - smoothstep(0.01, 0.36, altitude);
-	vec3 horizon = mix(vec3(0.55, 0.72, 0.79), vec3(0.13, 0.19, 0.275), night);
-	vec3 zenith = mix(vec3(0.10, 0.34, 0.61), vec3(0.021, 0.04, 0.091), night);
-	float alignment = max(0.0, dot(ray, sun_direction));
-	float glow = pow(alignment, 8.0) * (1.0 - night * 0.75);
-	horizon = mix(horizon, vec3(0.75, 0.39, 0.22), sunset * (0.29 + glow * 0.42));
-	vec3 sky_color = mix(zenith, horizon, horizon_fade);
-	vec2 projection = ray.xz / (0.37 + altitude);
-	vec2 upper_uv = projection * 0.20 + vec2(wind_shift * 0.32, 0.19);
-	vec2 lower_uv = projection * 0.34 + vec2(0.41 + wind_shift, 0.62 - wind_shift * 0.26);
-	float wisps = texture(cloud_noise, upper_uv).r;
-	float clouds = texture(cloud_noise, lower_uv).r;
-	float lit_edges = texture(cloud_noise, lower_uv + sun_direction.xz * 0.015).r;
-	float height_mask = smoothstep(0.014, 0.19, altitude);
-	float cover = smoothstep(0.52 - weather * 0.15, 0.73 - weather * 0.11, clouds) * height_mask;
-	float rim = max(0.0, clouds - lit_edges) * 3.8;
-	vec3 diffuse_cloud = mix(vec3(0.42, 0.49, 0.55), vec3(0.11, 0.16, 0.20), weather);
-	vec3 highlight = mix(vec3(0.81, 0.88, 0.95), vec3(0.86, 0.57, 0.41), sunset);
-	vec3 cloud_color = mix(diffuse_cloud, highlight, clamp(0.15 + rim + glow * 0.36, 0.0, 1.0));
-	cloud_color = mix(cloud_color, vec3(0.09, 0.13, 0.20), night * 0.75);
-	sky_color = mix(sky_color, cloud_color,
-		clamp(cover * (0.72 + weather * 0.22) + smoothstep(0.55, 0.74, wisps) * height_mask * 0.14, 0.0, 1.0));
-	float clear_sky = 1.0 - cover * 0.88;
-	float sun_disk = smoothstep(0.99946, 0.99972, alignment) * smoothstep(-0.03, 0.07, sun_direction.y);
-	sky_color += (vec3(0.99, 0.53, 0.24) * glow * (0.08 + sunset * 0.21) + vec3(1.0, 0.83, 0.55) * sun_disk * 0.60)
-	          * clear_sky * (1.0 - weather * 0.93);
-	vec2 stars = SKY_COORDS * vec2(390.0, 180.0);
-	float star = step(0.991, scatter(floor(stars))) * (1.0 - smoothstep(0.035, 0.30, length(fract(stars) - 0.5)));
-	float moon = smoothstep(0.9997, 0.99986, dot(ray, -sun_direction));
-	sky_color += vec3(0.49, 0.56, 0.64) * (star * 0.75 * height_mask + moon * 0.58) * night * clear_sky * (1.0 - weather);
-	vec3 ion_blue = mix(vec3(0.03,0.063,0.15), vec3(0.24,0.38,0.61), horizon_fade);
-	float cloud_glow = smoothstep(0.38,0.71,clouds) * height_mask;
-	float gap = smoothstep(0.30,0.78,wisps) * height_mask;
-	ion_blue += vec3(0.08,0.14,0.26) * gap;
-	ion_blue *= (1.0-cloud_glow*0.70);
-	COLOR = mix(sky_color,ion_blue,title_sky*0.90);
+	float altitude = max(ray.y,0.0);
+	float horizon_fade = 1.0-smoothstep(0.004,0.37,altitude);
+	float sun_angle = max(0.0,dot(ray,sun_direction));
+	float glow = pow(sun_angle,8.0)*(1.0-night*0.76);
+	vec3 haze = mix(vec3(0.60,0.75,0.82),vec3(0.096,0.15,0.233),night);
+	vec3 zenith = mix(vec3(0.082,0.30,0.60),vec3(0.014,0.029,0.071),night);
+	haze = mix(haze,vec3(0.79,0.43,0.28),sunset*(0.27+glow*0.40));
+	vec3 sky_color = mix(zenith,haze,horizon_fade);
+
+	// The cloud bank expands from its bearing before rain arrives over the boat.
+	vec2 horizontal = ray.xz / max(length(ray.xz),0.001);
+	float towards_front = dot(horizontal,storm_direction);
+	float advance = max(front_progress,weather*0.94);
+	float front_edge = mix(0.96,-0.58,advance);
+	float sector = smoothstep(front_edge-0.21,front_edge+0.20,towards_front);
+	float ceiling = (1.0-smoothstep(mix(0.06,0.62,advance),mix(0.25,0.83,advance),altitude));
+	float front = sector * ceiling * smoothstep(0.015,0.35,advance);
+	float shadow = max(front*0.69,weather*0.92);
+	sky_color = mix(sky_color, mix(vec3(0.045,0.077,0.124),vec3(0.132,0.181,0.236),horizon_fade), shadow);
+
+	// Perspective on two different cloud layers makes the lower clouds move faster.
+	vec2 high_plane = ray.xz / (0.59 + altitude);
+	vec2 low_plane = ray.xz / (0.19 + altitude);
+	vec2 high_uv = high_plane*0.195 + vec2(0.19,0.32) + cloud_drift*0.39;
+	vec2 low_uv = low_plane*0.118 + vec2(0.41,0.67) + cloud_drift + storm_direction*advance*0.105;
+	float upper = texture(cloud_noise,high_uv).r;
+	float lower = texture(cloud_noise,low_uv).r;
+	float detail = texture(cloud_noise,low_uv*2.73 + vec2(0.25,0.18) + cloud_drift*0.77).r;
+	float lit_sample = texture(cloud_noise,low_uv+sun_direction.xz*0.021).r;
+	float shape = lower*0.82+detail*0.18;
+	float mantle = smoothstep(0.45-shadow*0.16,0.68-shadow*0.11,shape);
+	mantle *= smoothstep(0.006,0.17,altitude);
+	float edge_light = clamp((lower-lit_sample)*6.5+glow*0.30,0.0,1.0);
+	vec3 upper_color = mix(vec3(0.70,0.82,0.94),vec3(0.115,0.16,0.26),night);
+	vec3 cloud_base = mix(vec3(0.44,0.52,0.63),vec3(0.039,0.064,0.105),shadow);
+	vec3 cloud_rim = mix(vec3(0.78,0.88,0.97),vec3(0.95,0.63,0.42),sunset);
+	vec3 cloud_color = mix(cloud_base,cloud_rim,edge_light*(1.0-shadow*0.72));
+	cloud_color = mix(cloud_color,vec3(0.064,0.088,0.14),night*(1.0-shadow*0.64)*0.74);
+	sky_color = mix(sky_color,upper_color,smoothstep(0.47,0.73,upper)*smoothstep(0.055,0.39,altitude)*(1.0-shadow*0.66)*0.40);
+	sky_color = mix(sky_color,cloud_color,mantle*(0.75+shadow*0.21));
+	float rain_curtain = front*(1.0-smoothstep(0.01,0.23,altitude))*smoothstep(0.34,0.72,lower*0.76+detail*0.24);
+	sky_color = mix(sky_color,vec3(0.10,0.15,0.21),rain_curtain*0.66);
+
+	float clear_sky = (1.0-mantle*0.92)*(1.0-shadow);
+	float disk = smoothstep(0.99944,0.99971,sun_angle)*smoothstep(-0.03,0.07,sun_direction.y);
+	sky_color += (vec3(0.99,0.55,0.26)*glow*(0.06+sunset*0.24)+vec3(1.0,0.86,0.59)*disk*.66)*clear_sky;
+	vec2 stars = SKY_COORDS*vec2(390.0,180.0);
+	float star = step(0.991,scatter(floor(stars)))*(1.0-smoothstep(0.035,0.32,length(fract(stars)-0.5)));
+	float moon = smoothstep(0.99968,0.99986,dot(ray,-sun_direction));
+	sky_color += vec3(0.49,0.57,0.69)*(star*0.72*smoothstep(0.06,0.30,altitude)+moon*0.56)*night*clear_sky;
+	vec3 title_blue = mix(vec3(0.016,0.039,0.094),vec3(0.142,0.242,0.417),horizon_fade);
+	title_blue += vec3(0.08,0.14,0.27)*smoothstep(0.37,0.72,upper)*smoothstep(0.025,0.23,altitude);
+	title_blue *= 1.0-mantle*0.78;
+	COLOR = mix(sky_color,title_blue,title_sky*0.70);
 }

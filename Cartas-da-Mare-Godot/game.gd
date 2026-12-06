@@ -7,6 +7,7 @@ const SKY = preload("res://sky.gdshader")
 const BEAM_SHADER = preload("res://lighthouse_beam.gdshader")
 const HUD = preload("res://hud.gd")
 const VOYAGE = preload("res://voyage.gd")
+const SEA_RAIN = preload("res://sea_rain.gd")
 const WORLD = Vector2(410, 485)
 const DEPARTURE_PORT := 4
 const LIGHTHOUSE_PORT := 3
@@ -20,7 +21,7 @@ var ports: Array
 var state := {
 	"chapter": 0, "clock": 15.7, "wood": 0, "collected": [], "installed": [],
 	"orchard": 0, "legend": 0, "heard": [], "sighted": {}, "target": "mail", "intro": false,
-	"weather": 0.0, "storm_target": 0.0, "weather_timer": 0.0, "panorama": false, "boarded": false
+	"weather": 0.0, "storm_target": 0.0, "weather_timer": 0.0, "front_bearing": null, "panorama": false, "boarded": false
 }
 var inventory_nodes: Dictionary
 var animal_nodes: Dictionary
@@ -37,6 +38,9 @@ var water_geometry: MeshInstance3D
 var mobile_profile := OS.has_feature("mobile") or OS.get_cmdline_user_args().has("--mobile-profile")
 var last_sky := Vector3(-1, -1, -1)
 var last_sun := Vector3.ZERO
+var sky_update_at := 0.0
+var last_front := -1.0
+var sea_rain: MultiMeshInstance3D
 var trail_history: Array[Vector4] = []
 var wake_uniform := PackedVector4Array()
 var wake_sample_at := 0.0
@@ -95,6 +99,8 @@ func _ready() -> void:
 	build_mooring()
 	build_title_beam()
 	restore()
+	if state.front_bearing == null:
+		state.front_bearing = weather_random.randf_range(-PI,PI)
 	if not state.boarded:
 		boat.position = at(ports[DEPARTURE_PORT]) + Vector3(-1.82,0.0,3.05)
 		var departure := at(ports[0]) - boat.position
@@ -115,6 +121,9 @@ func _ready() -> void:
 	camera.far = 820
 	add_child(camera)
 	camera.make_current()
+	sea_rain = SEA_RAIN.new()
+	sea_rain.configure(mobile_profile)
+	add_child(sea_rain)
 	hud = HUD.new()
 	hud.game = self
 	add_child(hud)
@@ -589,7 +598,23 @@ func update_weather(delta: float) -> void:
 			state.storm_target = weather_random.randf_range(0.72, 1.0)
 			state.weather_timer = weather_random.randf_range(36.0, 66.0)
 			hud.notice("Vento forte se aproximando")
-	state.weather = lerpf(state.weather, state.storm_target, 1.0 - exp(-delta * 0.23))
+	var previous: float = state.weather
+	state.weather = lerpf(previous, state.storm_target, 1.0 - exp(-delta * 0.19))
+	if state.storm_target <= 0.0 and previous >= 0.085 and state.weather < 0.085:
+		state.front_bearing = weather_random.randf_range(-PI,PI)
+
+func approaching_front() -> float:
+	if title_open:
+		return smoothstep(0.0,18.0,title_elapsed)
+	if state.storm_target > 0.0:
+		return 1.0
+	if state.weather > 0.1:
+		return 0.0
+	return 1.0 - smoothstep(0.0,24.0,state.weather_timer)
+
+func storm_direction() -> Vector2:
+	var bearing: float = -0.95 if title_open else state.front_bearing
+	return Vector2(cos(bearing),sin(bearing))
 
 func _process(delta: float) -> void:
 	if not mobile_profile or not is_visible_in_tree() or hud == null:
@@ -679,7 +704,7 @@ func _physics_process(delta: float) -> void:
 		speed = 0.0
 	var direction := forward(heading)
 	float_hull(delta,direction)
-	var visual_clock: float = lerpf(18.42, 19.77, smoothstep(0.0,24.0,title_elapsed)) if title_open else state.clock
+	var visual_clock: float = 19.28 if title_open else state.clock
 	var sun_angle := (visual_clock - 6.0) * TAU / 24.0
 	var sun_direction := Vector3(cos(sun_angle) * 0.90, sin(sun_angle) * 0.83, -0.37).normalized()
 	var sun := sin(sun_angle)
@@ -687,38 +712,47 @@ func _physics_process(delta: float) -> void:
 	var sunset := maxf(0, 1.0 - absf(sun) * 3.0)
 	var air := Color("#6e9690").lerp(Color("#29384f"), night).lerp(Color("#ba8063"), sunset * 0.43)
 	var weather := current_weather()
-	air = air.lerp(Color("#4e6871"), weather * 0.72)
+	air = air.lerp(Color("#253447"), weather * 0.87)
 	if title_open:
 		air = Color("#465b80").lerp(Color("#25334c"),weather*0.56)
 		sea_material.set_shader_parameter("title_sea", 1.0)
 		sky_material.set_shader_parameter("title_sky", 1.0)
 		title_beam.rotation.y = -0.18 + sin(title_elapsed*0.19)*0.29
+	var front := approaching_front()
+	var wind := storm_direction()
 	var next_sky := Vector3(night, sunset, weather)
-	if last_sky.distance_squared_to(next_sky) > 0.0009 or last_sun.distance_squared_to(sun_direction) > 0.0012:
+	if time >= sky_update_at or absf(last_front-front)>0.035 or last_sky.distance_squared_to(next_sky)>0.0016 or last_sun.distance_squared_to(sun_direction)>0.0015:
+		sky_update_at = time + 0.12
 		last_sky = next_sky
 		last_sun = sun_direction
+		last_front = front
 		sky_material.set_shader_parameter("sun_direction", sun_direction)
-		sky_material.set_shader_parameter("wind_shift", time * 0.0034)
+		sky_material.set_shader_parameter("cloud_drift", Vector2(time*0.00345,time*0.00215))
+		sky_material.set_shader_parameter("front_progress", front)
+		sky_material.set_shader_parameter("storm_direction", wind)
 		sea_material.set_shader_parameter("sun_direction", sun_direction)
 		sky_material.set_shader_parameter("night", night)
 		sky_material.set_shader_parameter("sunset", sunset)
 		sky_material.set_shader_parameter("weather", weather)
 	environment.fog_light_color = air
-	environment.fog_density = lerpf(0.007, 0.022, night) + weather * 0.012
-	environment.ambient_light_energy = lerpf(0.82, 0.46, night)
-	lighting.light_energy = lerpf(1.18, 0.2, night) * (1.0 - weather * 0.46)
-	lighting.light_color = Color("#fff2d4").lerp(Color("#eca277"), sunset * 0.63).lerp(Color("#86a1d1"),night * 0.79)
+	environment.fog_density = lerpf(0.007, 0.022, night) + weather * 0.020
+	environment.ambient_light_color = Color("#a1b7b9").lerp(Color("#778eb3"),night).lerp(Color("#718094"),weather*0.62)
+	environment.ambient_light_energy = lerpf(0.82, 0.52, night) * (1.0 - weather*0.43)
+	var daylight := smoothstep(-0.19,0.42,sun)
+	lighting.light_energy = 1.18 * daylight * (1.0 - weather * 0.81)
+	lighting.light_color = Color("#fff2d4").lerp(Color("#eca277"), sunset * 0.63).lerp(Color("#8aa0bb"),weather*0.7)
 	if title_open:
 		lighting.light_color = Color("#9bc9ff")
-		lighting.light_energy = 0.62
-	lighting.look_at(-sun_direction if sun > -0.02 else sun_direction)
+		lighting.light_energy = 0.46 - weather*0.20
+		lighting.look_at(Vector3(0.36,-0.48,-0.65))
+	else:
+		lighting.look_at(-sun_direction)
 	beam.rotation = Vector3(-0.18, time * 0.52, 0)
 	water_geometry.position = boat.position
 	sea_material.set_shader_parameter("clock", time)
 	sea_material.set_shader_parameter("darkness", night)
 	sea_material.set_shader_parameter("weather", weather)
 	sea_material.set_shader_parameter("sunset", sunset)
-	hud.update_rain(weather)
 	if surf != null:
 		surf.volume_db = -22.0 + weather * 6.0
 		surf.pitch_scale = 1.0 + weather * 0.17
@@ -730,6 +764,7 @@ func _physics_process(delta: float) -> void:
 	sea_material.set_shader_parameter("heading", Vector2(direction.x, direction.z) * (-1.0 if speed < 0 else 1.0))
 	update_wake(direction)
 	update_camera(delta)
+	sea_rain.animate(camera.position, wind, time, weather)
 	var nearest_shore := Vector2(3000, 3000)
 	var shore_distance := 73.0 * 73.0
 	for site in ports:
@@ -930,6 +965,7 @@ func rest() -> void:
 	state.weather = 0.0
 	state.storm_target = 0.0
 	state.weather_timer = weather_random.randf_range(70.0, 150.0)
+	state.front_bearing = weather_random.randf_range(-PI,PI)
 	hud.close_modal()
 	hud.notice("Amanheceu no Arquipélago do Vidro")
 	save_game()

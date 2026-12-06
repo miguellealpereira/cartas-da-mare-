@@ -131,7 +131,7 @@ void fragment() {
 	float shelf = 1.0 - smoothstep(0.04, 0.55, exposure);
 	vec3 base = mix(deep, shallows, shelf);
 	base = mix(base, vec3(0.014, 0.052, 0.082), darkness * 0.93);
-	base = mix(base, vec3(0.054, 0.094, 0.124), weather * 0.70);
+	base = mix(base, vec3(0.025, 0.048, 0.078), weather * 0.74);
 	if (shelf > 0.12) {
 		float current = sin(p.x * 1.15 + p.y * 0.69 + clock * 0.39 + crest);
 		float ribbons = sin(p.x * -0.56 + p.y * 1.37 - clock * 0.42 + current);
@@ -147,7 +147,7 @@ void fragment() {
 	base += (face - 0.34) * light_side * close_water * (1.0 - darkness * 0.64);
 	vec3 daylight = mix(vec3(0.29, 0.54, 0.62), vec3(0.47, 0.33, 0.23), sunset * 0.60);
 	vec3 reflected = mix(daylight, vec3(0.069, 0.113, 0.165), darkness);
-	reflected = mix(reflected, vec3(0.20, 0.25, 0.30), weather * 0.75);
+	reflected = mix(reflected, vec3(0.115, 0.155, 0.222), weather * 0.76);
 	vec3 outgoing = reflect(-eye, n);
 	float alignment = max(0.0, dot(outgoing, sun_direction));
 	float sun = smoothstep(-0.04, 0.15, sun_direction.y) * (1.0 - weather * 0.91);
