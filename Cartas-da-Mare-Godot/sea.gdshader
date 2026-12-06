@@ -19,6 +19,10 @@ uniform float school_visibility;
 uniform vec2 school_center;
 uniform vec4 school_fish[5];
 uniform sampler2D foam_noise : repeat_enable, filter_linear;
+uniform sampler2D water_grain : repeat_enable, filter_linear_mipmap;
+uniform bool high_detail = true;
+uniform vec4 beacon_mirror;
+uniform float beacon_strength;
 
 varying vec2 sea_position;
 varying float swell;
@@ -101,15 +105,47 @@ float silhouettes(vec2 p) {
 	return fish * school_visibility;
 }
 
+float impact_rings(vec2 p, float distance, float intensity) {
+	if (intensity < 0.24 || distance > 27.0) {
+		return 0.0;
+	}
+	vec2 grid = p * 1.73;
+	vec2 cell = floor(grid);
+	float phase = fract(clock * 1.42 + fract(dot(cell,vec2(0.55457,0.78231))));
+	vec2 drift = vec2(fract(dot(cell,vec2(0.6241,0.337))),fract(dot(cell,vec2(0.327,0.942))));
+	vec2 offset = fract(grid) - (0.28 + drift * 0.44);
+	float ring = 1.0 - smoothstep(0.010,0.040,abs(length(offset)-phase*0.23));
+	return ring * smoothstep(0.0,0.10,phase) * (1.0-smoothstep(0.33,0.95,phase))
+	       * (1.0-smoothstep(11.0,27.0,distance)) * smoothstep(0.24,0.93,intensity);
+}
+
 void fragment() {
 	vec2 p = sea_position;
-	float close_water = 1.0 - smoothstep(30.0, 125.0, length(VERTEX));
+	float depth = length(VERTEX);
+	float close_water = 1.0 - smoothstep(30.0,125.0,depth);
+	float micro_visibility = 1.0 - smoothstep(21.0,79.0,depth);
+	vec2 dx = dFdx(p);
+	vec2 dy = dFdy(p);
+	vec2 surface_slope = slope;
+	float grain = 0.5;
+	if (micro_visibility > 0.0) {
+		vec3 small_waves = textureGrad(water_grain,p*0.073+vec2(clock*0.017,-clock*0.012),dx*0.073,dy*0.073).rgb;
+		surface_slope += (small_waves.rg-0.5) * micro_visibility * mix(0.18,0.37,weather);
+		grain = small_waves.b;
+		if (high_detail) {
+			vec3 cross_current = textureGrad(water_grain,p.yx*0.139+vec2(-clock*0.021,clock*0.022),dx.yx*0.139,dy.yx*0.139).rgb;
+			surface_slope += (cross_current.gr-0.5) * micro_visibility * 0.14;
+			grain = mix(grain,cross_current.b,0.36);
+		}
+	}
 	float foam = wake_at(p);
+	float hull_shadow = 0.0;
 	vec2 from_boat = p - boat_position;
 	if (dot(from_boat, from_boat) < 11.0) {
 		float along = dot(from_boat, heading);
 		float across = dot(from_boat, vec2(-heading.y, heading.x));
 		float hull_distance = length(vec2(along * 0.63, across));
+		hull_shadow = 1.0-smoothstep(0.59,1.52,hull_distance);
 		foam += (1.0 - smoothstep(0.05, 0.39, abs(hull_distance - 1.04)))
 		      * max(0.3 * speed_foam, smoothstep(0.0, 0.48, swell) * 0.45)
 		      * smoothstep(-1.2, 0.65, along);
@@ -117,7 +153,9 @@ void fragment() {
 	float radius = length((p - shore) / vec2(13.0, 7.6));
 	if (radius < 1.64) {
 		float band = smoothstep(0.7, 0.98, radius) * (1.0 - smoothstep(1.14, 1.64, radius));
-		float breakers = smoothstep(0.18, 0.89, sin(radius * 24.0 + clock * 2.6 + p.x * 0.13));
+		float beach_phase = radius * 24.0 + clock * 2.6 + p.x * 0.13 + grain*2.3;
+		float breakers = smoothstep(0.08,0.89,sin(beach_phase));
+		breakers += 0.19*smoothstep(0.65,0.96,sin(beach_phase*0.48-1.8));
 		foam += band * breakers * 0.86;
 	}
 	float whitecap = smoothstep(0.71 - weather * 0.17, 0.92, crest) * exposure;
@@ -126,7 +164,7 @@ void fragment() {
 		float breakup = textureLod(foam_noise, p * 0.41 + vec2(clock * 0.052, -clock * 0.031), 0.0).r;
 		foam *= mix(0.19, 1.0, smoothstep(0.31, 0.67, breakup));
 	}
-	vec3 shallows = vec3(0.032, 0.45, 0.39);
+	vec3 shallows = vec3(0.031, 0.452, 0.389);
 	vec3 deep = vec3(0.021, 0.185, 0.28);
 	float shelf = 1.0 - smoothstep(0.04, 0.55, exposure);
 	vec3 base = mix(deep, shallows, shelf);
@@ -136,12 +174,16 @@ void fragment() {
 		float current = sin(p.x * 1.15 + p.y * 0.69 + clock * 0.39 + crest);
 		float ribbons = sin(p.x * -0.56 + p.y * 1.37 - clock * 0.42 + current);
 		float shoal = smoothstep(0.78, 1.13, ribbons + current * 0.37);
-		base += vec3(0.028, 0.106, 0.086) * shoal * shelf * close_water * (1.0 - darkness) * (1.0 - weather);
+		float near_rock = smoothstep(0.80,1.08,radius)*(1.0-smoothstep(1.12,2.1,radius));
+		float ground_tone = mix(0.40,1.0,smoothstep(0.19,0.77,grain));
+		vec3 bottom = mix(vec3(0.09,0.24,0.19),vec3(0.28,0.37,0.23),ground_tone);
+		base = mix(base,bottom,near_rock*shelf*0.40*(1.0-darkness)*(1.0-weather*0.89));
+		base += vec3(0.046,0.115,0.091) * shoal * shelf * close_water * (1.0-darkness)*(1.0-weather);
 	}
-	vec3 n = normalize(vec3(-slope.x * 1.15, 1.0, -slope.y * 1.20));
+	vec3 n = normalize(vec3(-surface_slope.x * 1.15, 1.0, -surface_slope.y * 1.20));
 	vec3 eye = normalize(CAMERA_POSITION_WORLD - vec3(p.x, swell, p.y));
 	float edge = 1.0 - clamp(dot(n, eye), 0.0, 1.0);
-	float reflectance = edge * edge * edge;
+	float reflectance = 0.028 + edge * edge * edge * 0.97;
 	float face = smoothstep(-0.22, 0.24, dot(slope, vec2(0.8, 0.6)));
 	vec3 light_side = mix(vec3(0.05, 0.08, 0.081), vec3(0.034, 0.055, 0.06), weather);
 	base += (face - 0.34) * light_side * close_water * (1.0 - darkness * 0.64);
@@ -150,15 +192,36 @@ void fragment() {
 	reflected = mix(reflected, vec3(0.115, 0.155, 0.222), weather * 0.76);
 	vec3 outgoing = reflect(-eye, n);
 	float alignment = max(0.0, dot(outgoing, sun_direction));
+	float horizon = 1.0-smoothstep(-0.09,0.67,outgoing.y);
+	reflected *= mix(0.72,1.22,horizon);
+	if (high_detail && close_water > 0.10) {
+		vec2 sky_patch = outgoing.xz / (0.62 + abs(outgoing.y));
+		float cloud = textureLod(foam_noise,sky_patch*0.27+vec2(clock*0.0015,0.31),0.0).r;
+		reflected *= 0.91 + cloud * 0.21;
+	}
 	float sun = smoothstep(-0.04, 0.15, sun_direction.y) * (1.0 - weather * 0.91);
 	float glow = pow(alignment, 8.0) * sun;
-	float glint = pow(alignment, 27.0) * sun;
+	float glint = pow(alignment, 34.0) * sun;
+	float moon = pow(max(0.0,dot(outgoing,-sun_direction)),31.0)*darkness*(1.0-weather*0.87);
 	reflected = mix(reflected, vec3(0.17,0.30,0.51), title_sea * 0.82);
 	base = mix(base, reflected, reflectance * 0.71);
 	base = mix(base, base * vec3(0.78,1.14,1.43), title_sea);
 	base += vec3(0.035,0.068,0.13) * face * title_sea * close_water;
 	base += glow * vec3(0.13, 0.114, 0.061)
 	      + glint * mix(vec3(0.38, 0.44, 0.35), vec3(0.62, 0.36, 0.13), sunset) * 0.63;
+	base += moon * vec3(0.105,0.18,0.26);
+	base *= 1.0 - hull_shadow*0.29;
+	if (beacon_strength > 0.001) {
+		vec2 offset = p - beacon_mirror.xy;
+		float along = dot(offset,beacon_mirror.zw);
+		float across = dot(offset,vec2(-beacon_mirror.w,beacon_mirror.z));
+		float length_mask = 1.0 - smoothstep(4.5,13.5,abs(along));
+		float width_mask = 1.0 - smoothstep(0.28,1.10+abs(along)*0.055,abs(across+surface_slope.x*1.8));
+		float fragments = 0.20 + 0.80*smoothstep(0.38,0.70,grain);
+		base += vec3(0.86,0.41,0.14) * beacon_strength * length_mask * width_mask * fragments * 0.56;
+	}
+	float drops = impact_rings(p,depth,weather);
+	base += drops * vec3(0.125,0.17,0.20);
 	float fish = silhouettes(p);
 	if (fish > 0.0) {
 		vec3 under_water = mix(base * vec3(0.29, 0.52, 0.62), vec3(0.055, 0.20, 0.22), face * 0.36);
@@ -167,5 +230,7 @@ void fragment() {
 	vec3 spray = mix(vec3(0.78, 0.89, 0.83), vec3(0.29, 0.45, 0.54), darkness);
 	spray = mix(spray, vec3(0.58, 0.69, 0.72), weather * (1.0 - darkness) * 0.45);
 	spray = mix(spray, vec3(0.57,0.73,0.91), title_sea * 0.83);
-	ALBEDO = mix(base, spray, clamp(foam, 0.0, 0.84) * close_water);
+	float froth = clamp(foam,0.0,0.84)*close_water;
+	vec3 bubbles = mix(spray*vec3(0.62,0.76,0.83),spray,smoothstep(0.16,0.56,foam+grain*0.14));
+	ALBEDO = mix(base,bubbles,froth);
 }

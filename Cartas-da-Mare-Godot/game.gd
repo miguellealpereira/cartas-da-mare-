@@ -343,6 +343,8 @@ func build_sea() -> void:
 	water_geometry.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	sea_material = ShaderMaterial.new()
 	sea_material.shader = SEA
+	sea_material.set_shader_parameter("water_grain", preload("res://water-grain.png"))
+	sea_material.set_shader_parameter("high_detail", not mobile_profile or quality_level > 0)
 	sea_material.set_shader_parameter("foam_noise", preload("res://clouds.png"))
 	wake_uniform.resize(WAKE_POINTS)
 	sea_material.set_shader_parameter("coast_centers", coast_positions)
@@ -646,6 +648,8 @@ func set_quality(level: int) -> void:
 	if next != quality_level:
 		quality_level = next
 		get_viewport().scaling_3d_scale = MOBILE_SCALES[next]
+		if sea_material != null:
+			sea_material.set_shader_parameter("high_detail", next > 0)
 
 func forward(yaw: float) -> Vector3:
 	return Vector3(cos(yaw), 0, sin(yaw))
@@ -764,6 +768,7 @@ func _physics_process(delta: float) -> void:
 	sea_material.set_shader_parameter("heading", Vector2(direction.x, direction.z) * (-1.0 if speed < 0 else 1.0))
 	update_wake(direction)
 	update_camera(delta)
+	update_beacon_reflection(night)
 	sea_rain.animate(camera.position, wind, time, weather)
 	var nearest_shore := Vector2(3000, 3000)
 	var shore_distance := 73.0 * 73.0
@@ -780,6 +785,23 @@ func _physics_process(delta: float) -> void:
 	if clock_timer > 0.09:
 		clock_timer = 0
 		hud.refresh()
+
+func update_beacon_reflection(night: float) -> void:
+	if not beam.visible:
+		sea_material.set_shader_parameter("beacon_strength",0.0)
+		return
+	var lamp := beacon.global_position
+	var observer := camera.position
+	var facing := Vector2(lamp.x-observer.x,lamp.z-observer.z)
+	var distance := facing.length()
+	var intensity := 1.0-smoothstep(42.0,118.0,distance)
+	intensity *= 0.95 if title_open else night*0.75+0.20
+	sea_material.set_shader_parameter("beacon_strength",intensity)
+	if intensity <= 0.001:
+		return
+	var mirror := Vector2(observer.x,observer.z) + facing * clampf(observer.y/maxf(observer.y+lamp.y,0.01),0.0,1.0)
+	var direction := facing.normalized()
+	sea_material.set_shader_parameter("beacon_mirror",Vector4(mirror.x,mirror.y,direction.x,direction.y))
 
 func update_camera(delta: float) -> void:
 	if title_open:
