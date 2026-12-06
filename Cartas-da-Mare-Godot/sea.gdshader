@@ -14,6 +14,9 @@ uniform int wake_count;
 uniform float speed_foam;
 uniform vec4 wake_trail[10];
 uniform vec4 wake_bounds;
+uniform float school_visibility;
+uniform vec2 school_center;
+uniform vec4 school_fish[5];
 uniform sampler2D foam_noise : repeat_enable, filter_linear;
 
 varying vec2 sea_position;
@@ -75,6 +78,27 @@ float wake_at(vec2 p) {
 	return foam;
 }
 
+float silhouettes(vec2 p) {
+	vec2 offset = p - school_center;
+	if (school_visibility < 0.01 || dot(offset, offset) > 18.0) {
+		return 0.0;
+	}
+	float fish = 0.0;
+	for (int i = 0; i < 5; i++) {
+		vec4 member = school_fish[i];
+		vec2 from_fish = p - member.xy;
+		vec2 side = vec2(-member.w, member.z);
+		float along = dot(from_fish, member.zw);
+		float across = dot(from_fish, side);
+		float sway = sin(clock * 11.0 + float(i)*2.06 - along * 4.4) * 0.09;
+		float body = 1.0 - smoothstep(0.79, 1.18, length(vec2(along/0.43, (across-sway*0.43)/0.115)));
+		float tail = (1.0 - smoothstep(0.07, 0.20, abs(along+0.46))) *
+		             (1.0 - smoothstep(0.035, 0.14, abs(across-sway)));
+		fish = max(fish, max(body, tail*0.84));
+	}
+	return fish * school_visibility;
+}
+
 void fragment() {
 	vec2 p = sea_position;
 	float close_water = 1.0 - smoothstep(30.0, 125.0, length(VERTEX));
@@ -130,6 +154,11 @@ void fragment() {
 	base = mix(base, reflected, reflectance * 0.71);
 	base += glow * vec3(0.13, 0.114, 0.061)
 	      + glint * mix(vec3(0.38, 0.44, 0.35), vec3(0.62, 0.36, 0.13), sunset) * 0.63;
+	float fish = silhouettes(p);
+	if (fish > 0.0) {
+		vec3 under_water = mix(base * vec3(0.29, 0.52, 0.62), vec3(0.055, 0.20, 0.22), face * 0.36);
+		base = mix(base, under_water, fish * (1.0 - reflectance * 0.64) * 0.80);
+	}
 	vec3 spray = mix(vec3(0.78, 0.89, 0.83), vec3(0.29, 0.45, 0.54), darkness);
 	spray = mix(spray, vec3(0.58, 0.69, 0.72), weather * (1.0 - darkness) * 0.45);
 	ALBEDO = mix(base, spray, clamp(foam, 0.0, 0.84) * close_water);

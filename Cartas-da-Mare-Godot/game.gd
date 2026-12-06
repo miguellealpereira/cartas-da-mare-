@@ -5,6 +5,7 @@ const PAINT = preload("res://paint.gdshader")
 const SEA = preload("res://sea.gdshader")
 const SKY = preload("res://sky.gdshader")
 const HUD = preload("res://hud.gd")
+const VOYAGE = preload("res://voyage.gd")
 const WORLD = Vector2(410, 485)
 const WAKE_POINTS := 10
 const WAKE_LIFETIME := 1.9
@@ -16,7 +17,7 @@ var ports: Array
 var state := {
 	"chapter": 0, "clock": 15.7, "wood": 0, "collected": [], "installed": [],
 	"orchard": 0, "legend": 0, "heard": [], "sighted": {}, "target": "mail", "intro": false,
-	"weather": 0.0, "storm_target": 0.0, "weather_timer": 0.0
+	"weather": 0.0, "storm_target": 0.0, "weather_timer": 0.0, "panorama": false
 }
 var inventory_nodes: Dictionary
 var animal_nodes: Dictionary
@@ -43,6 +44,8 @@ var quality_window := 0.0
 var quality_frames := 0
 var quality_good_windows := 0
 var surf: AudioStreamPlayer
+var music: AudioStreamPlayer
+var voyage: Node3D
 var beacon: MeshInstance3D
 var beam: SpotLight3D
 var bow_lamp: SpotLight3D
@@ -52,6 +55,8 @@ var speed := 0.0
 var time := 0.0
 var orbit := 0.0
 var camera_heading := -2.50
+var camera_look := Vector3.ZERO
+var lookout := 0.0
 var save_timer := 0.0
 var clock_timer := 0.0
 var film: Dictionary
@@ -76,10 +81,15 @@ func _ready() -> void:
 	build_wildlife()
 	build_boat()
 	restore()
+	voyage = VOYAGE.new()
+	voyage.program = sea_material
+	add_child(voyage)
 	if state.weather_timer <= 0.0:
 		state.weather_timer = weather_random.randf_range(45.0, 90.0)
 	camera = Camera3D.new()
 	camera.fov = 67
+	lookout = 1.0 if state.panorama else 0.0
+	camera_look = boat.position + forward(heading) * 3.0 + Vector3.UP * 1.35
 	camera.near = 0.30
 	camera.far = 820
 	add_child(camera)
@@ -101,6 +111,13 @@ func _ready() -> void:
 		surf.volume_db = -21.0
 		add_child(surf)
 		surf.play()
+		music = AudioStreamPlayer.new()
+		var melody: AudioStreamOggVorbis = preload("res://voyage.ogg")
+		melody.loop = true
+		music.stream = melody
+		music.volume_db = -17.5
+		add_child(music)
+		music.play()
 
 func at(point: Dictionary) -> Vector3:
 	return Vector3((float(point.x) - 0.5) * WORLD.x, 0, (float(point.y) - 0.5) * WORLD.y)
@@ -501,9 +518,9 @@ func _physics_process(delta: float) -> void:
 		steering = steering.limit_length()
 		var turn_rate := 2.27 if state.installed.has("rudder") else 1.62
 		heading = wrapf(heading + steering.x * delta * turn_rate, -PI, PI)
-		var top_speed := 25.5 if not state.installed.has("engine") else 35.5
-		var desired := -steering.y * (top_speed if steering.y < 0.0 else 8.5)
-		speed = lerpf(speed, desired, 1.0 - exp(-delta * 3.5))
+		var top_speed := 17.0 if not state.installed.has("engine") else 24.0
+		var desired := -steering.y * (top_speed if steering.y < 0.0 else 5.8)
+		speed = lerpf(speed, desired, 1.0 - exp(-delta * 2.45))
 		var path := forward(heading) * speed * delta
 		chasing = path.length() > 0.012 and can_sail(boat.position + path)
 		if chasing:
@@ -562,6 +579,9 @@ func _physics_process(delta: float) -> void:
 	if surf != null:
 		surf.volume_db = -22.0 + weather * 6.0
 		surf.pitch_scale = 1.0 + weather * 0.17
+	if music != null:
+		music.volume_db = -17.5 - weather * 6.2
+	voyage.animate(delta, time, boat.position, direction, night, weather, speed)
 	sea_material.set_shader_parameter("boat_position", Vector2(boat.position.x, boat.position.z))
 	sea_material.set_shader_parameter("heading", Vector2(direction.x, direction.z) * (-1.0 if speed < 0 else 1.0))
 	update_wake(direction)
@@ -593,13 +613,29 @@ func update_camera(delta: float) -> void:
 		camera.position = target + forward(yaw) * distance + Vector3(0,5.7 + line * 1.45,0)
 		camera.look_at(target + Vector3.UP * (4.1 if site == 3 else 0.85))
 		return
-	camera_heading = lerp_angle(camera_heading, heading + orbit, 1.0-exp(-delta*5.1))
+	lookout = lerpf(lookout, float(state.panorama), 1.0 - exp(-delta*2.7))
+	camera_heading = lerp_angle(camera_heading, heading + orbit, 1.0 - exp(-delta*lerpf(4.6,2.45,lookout)))
 	var direction := forward(camera_heading)
-	var distance := 8.5 if can_sail(boat.position - direction * 8.5) else 5.3
-	var rise := float_body.position.y * 0.36
-	var desired := boat.position - direction * distance + Vector3.UP * (3.2 + rise)
-	camera.position = camera.position.lerp(desired, 1.0-exp(-delta*8.3))
-	camera.look_at(boat.position + direction * 3.0 + Vector3.UP * 1.28)
+	var desired_distance := lerpf(9.25, 15.8, lookout)
+	var distance := desired_distance if can_sail(boat.position - direction * desired_distance) else 5.3
+	var right := Vector3(-direction.z, 0, direction.x)
+	var rise := float_body.position.y * 0.23
+	var off_center := right * (lookout * 1.85 * distance / desired_distance)
+	var desired := boat.position - direction * distance + off_center + Vector3.UP * (lerpf(3.15,4.4,lookout) + rise)
+	var target := boat.position + direction * lerpf(3.2,7.9,lookout) + Vector3.UP * lerpf(1.3,2.6,lookout)
+	var glide := 1.0-exp(-delta*lerpf(7.0,4.4,lookout))
+	camera.position = camera.position.lerp(desired, glide)
+	camera_look = camera_look.lerp(target, glide)
+	if camera.position.distance_squared_to(camera_look) > 0.001:
+		camera.look_at(camera_look)
+	camera.fov = lerpf(67.0, 76.0, lookout)
+
+func toggle_panorama() -> void:
+	if not film.is_empty() or hud.modal_open():
+		return
+	state.panorama = not state.panorama
+	hud.refresh()
+	save_game()
 
 func handle_pickups() -> void:
 	for item in data.supplies:
@@ -717,6 +753,7 @@ func advance_film(skip: bool = false) -> void:
 	update_lamps()
 	hud.close_film()
 	camera_heading = heading
+	camera_look = boat.position + forward(heading) * 3.0 + Vector3.UP * 1.35
 	camera.position = boat.position - forward(heading)*8.5 + Vector3.UP*3.2
 	save_game()
 

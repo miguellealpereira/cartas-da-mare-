@@ -26,6 +26,7 @@ var title_label: Label
 var route_label: Label
 var notice_label: Label
 var dock_button: Button
+var view_button: Button
 var wheel: Panel
 var knob: Panel
 var notice_token := 0
@@ -62,6 +63,7 @@ func _ready() -> void:
 	row.add_child(route_label)
 	clock_label = label("", 16, CREAM)
 	row.add_child(clock_label)
+	view_button = action(row, "Panorama", game.toggle_panorama)
 	action(row, "Diário", open_journal)
 
 	wheel = Panel.new()
@@ -175,6 +177,7 @@ func refresh() -> void:
 		var index := posmod(roundi(rotation / (PI / 4.0)), 8)
 		suffix = "%s  %s · %d m" % [pointers[index], goal.name, roundi(target.length())]
 	route_label.text = suffix
+	view_button.text = "Vista próxima" if game.state.panorama else "Panorama"
 	var hour := floori(game.state.clock)
 	var phase := "Noite" if hour < 6 or hour >= 20 else ("Entardecer" if hour >= 17 else "Dia")
 	clock_label.text = "%s  %02d:%02d" % [phase, hour, floori(fmod(game.state.clock,1.0)*4)*15]
@@ -391,6 +394,10 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 		return
 	if modal_open() or not game.film.is_empty():
+		return
+	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_C:
+		game.toggle_panorama()
+		get_viewport().set_input_as_handled()
 		return
 	if event is InputEventScreenTouch:
 		if event.pressed and not event.canceled and touch == -1 and wheel.get_global_rect().has_point(event.position):
