@@ -7,6 +7,8 @@ const SKY = preload("res://sky.gdshader")
 const HUD = preload("res://hud.gd")
 const VOYAGE = preload("res://voyage.gd")
 const WORLD = Vector2(410, 485)
+const DEPARTURE_PORT := 4
+const LIGHTHOUSE_PORT := 3
 const WAKE_POINTS := 10
 const WAKE_LIFETIME := 1.9
 const MOBILE_SCALES := [0.60, 0.70, 0.80]
@@ -17,7 +19,7 @@ var ports: Array
 var state := {
 	"chapter": 0, "clock": 15.7, "wood": 0, "collected": [], "installed": [],
 	"orchard": 0, "legend": 0, "heard": [], "sighted": {}, "target": "mail", "intro": false,
-	"weather": 0.0, "storm_target": 0.0, "weather_timer": 0.0, "panorama": false
+	"weather": 0.0, "storm_target": 0.0, "weather_timer": 0.0, "panorama": false, "boarded": false
 }
 var inventory_nodes: Dictionary
 var animal_nodes: Dictionary
@@ -45,6 +47,13 @@ var quality_frames := 0
 var quality_good_windows := 0
 var surf: AudioStreamPlayer
 var music: AudioStreamPlayer
+var title_music: AudioStreamPlayer
+var title_open := true
+var title_elapsed := 0.0
+var starting_hull_position := Vector3.ZERO
+var starting_hull_heading := 0.0
+var courier: Node3D
+var mooring: MeshInstance3D
 var voyage: Node3D
 var beacon: MeshInstance3D
 var beam: SpotLight3D
@@ -80,7 +89,16 @@ func _ready() -> void:
 	build_pickups()
 	build_wildlife()
 	build_boat()
+	build_courier()
+	build_mooring()
 	restore()
+	if not state.boarded:
+		boat.position = at(ports[DEPARTURE_PORT]) + Vector3(-1.82,0.0,3.05)
+		var departure := at(ports[0]) - boat.position
+		heading = atan2(departure.z, departure.x)
+	starting_hull_position = boat.position
+	starting_hull_heading = heading
+	place_title_boat()
 	voyage = VOYAGE.new()
 	voyage.program = sea_material
 	add_child(voyage)
@@ -98,10 +116,7 @@ func _ready() -> void:
 	hud.game = self
 	add_child(hud)
 	update_lamps()
-	if not state.intro and state.chapter == 0:
-		start_film(data.prologue.title, data.prologue.lines, -1, "PRÓLOGO")
-	else:
-		camera.position = boat.position - forward(heading) * 8.5 + Vector3.UP * 3.2
+	hud.show_title()
 	_physics_process(0.0)
 	if DisplayServer.get_name() != "headless":
 		surf = AudioStreamPlayer.new()
@@ -117,7 +132,77 @@ func _ready() -> void:
 		music.stream = melody
 		music.volume_db = -17.5
 		add_child(music)
+		title_music = AudioStreamPlayer.new()
+		var theme: AudioStreamOggVorbis = preload("res://arrival.ogg")
+		theme.loop = true
+		title_music.stream = theme
+		title_music.volume_db = -14.0
+		add_child(title_music)
+		title_music.play()
+
+func place_title_boat() -> void:
+	var port := at(ports[LIGHTHOUSE_PORT])
+	boat.position = port + Vector3(-2.25,0,3.1)
+	heading = -0.92
+	camera_heading = heading
+	courier.hide()
+
+func build_courier() -> void:
+	courier = Node3D.new()
+	courier.position = at(ports[DEPARTURE_PORT]) + Vector3(0,0.88,-1.10)
+	courier.rotation.y = 0.73
+	add_child(courier)
+	for x in [-0.16,0.16]:
+		block(courier, Vector3(x,0.30,0), Vector3(0.22,0.60,0.22), "#504039")
+		block(courier, Vector3(x,0.087,0.06), Vector3(0.25,0.17,0.36), "#423731")
+	block(courier, Vector3(0,.86,0), Vector3(.52,.69,.35), "#9d6948")
+	block(courier, Vector3(-.31,.84,0), Vector3(.14,.58,.16), "#b17b56")
+	block(courier, Vector3(.31,.84,0), Vector3(.14,.58,.16), "#a67150")
+	cone(courier, Vector3(0,1.35,0), .20,.17,.26,"#d4a482",6)
+	cone(courier, Vector3(0,1.51,0), .28,.18,.13,"#615449",7)
+	block(courier, Vector3(-.20,.71,.22), Vector3(.25,.29,.12), "#664738")
+
+func build_mooring() -> void:
+	var rope := CylinderMesh.new()
+	rope.top_radius = .025
+	rope.bottom_radius = .025
+	rope.height = 1.0
+	rope.radial_segments = 5
+	rope.rings = 0
+	mooring = model(self,rope,Vector3.ZERO,"#ad8862",0.15)
+	mooring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+func update_mooring() -> void:
+	mooring.visible = title_open or not state.boarded
+	if not mooring.visible:
+		return
+	var port := at(ports[LIGHTHOUSE_PORT if title_open else DEPARTURE_PORT])
+	var cleat := port + Vector3(-1.25,1.15,0.18)
+	var tie := float_body.to_global(Vector3(1.56,0.26,0))
+	var line := cleat - tie
+	mooring.position = (cleat + tie) * 0.5
+	mooring.transform.basis = Basis(Quaternion(Vector3.UP,line.normalized())).scaled_local(Vector3(1,line.length(),1))
+
+func enter_game() -> void:
+	if not title_open:
+		return
+	title_open = false
+	boat.position = starting_hull_position
+	heading = starting_hull_heading
+	camera_heading = heading
+	orbit = 0.0
+	camera_look = boat.position + forward(heading) * 3.0 + Vector3.UP * 1.35
+	camera.position = boat.position - forward(heading) * 8.5 + Vector3.UP * 3.2
+	if title_music != null:
+		title_music.stop()
 		music.play()
+	courier.visible = not state.boarded
+	hud.close_title()
+	update_lamps()
+	if not state.intro and state.chapter == 0:
+		start_film(data.prologue.title, data.prologue.lines, -1, "PRÓLOGO")
+	else:
+		hud.refresh()
 
 func at(point: Dictionary) -> Vector3:
 	return Vector3((float(point.x) - 0.5) * WORLD.x, 0, (float(point.y) - 0.5) * WORLD.y)
@@ -382,7 +467,7 @@ func build_wildlife() -> void:
 				block(animal,Vector3(-1.51+i*0.61,0.26,sin(i*1.8)*0.32),Vector3.ONE*0.14,"#b9ffeb",2.0)
 
 func update_lamps() -> void:
-	var lit: bool = state.chapter >= 4 and not (film.get("port", -1) == 3 and film.get("line", 0) == 0)
+	var lit: bool = title_open or state.chapter >= 4 and not (film.get("port", -1) == 3 and film.get("line", 0) == 0)
 	beacon.material_override = material("#ffd079", 0.2, 2.0) if lit else material("#46534c")
 	beam.visible = lit
 	bow_lamp.visible = state.installed.has("lamp")
@@ -396,13 +481,39 @@ func wave_exposure(point: Vector3) -> float:
 
 func wave(point: Vector3) -> float:
 	var exposure := wave_exposure(point)
-	var weather: float = state.weather
+	var weather := current_weather()
 	var long_wave := sin(point.x * 0.112 + point.z * 0.083 - time * lerpf(1.25, 1.69, weather))
 	var short_wave := sin(-point.x * 0.34 + point.z * 0.245 + time * 1.66)
 	var amplitude := lerpf(0.10, 1.22 + weather * 1.05, exposure)
 	var shape := long_wave + (long_wave * long_wave - 0.5) * 0.38 * exposure
 	var cross_wave := sin(point.x * 0.071 - point.z * 0.183 - time * 1.12)
 	return shape * amplitude + cross_wave * exposure * (0.29 + weather * 0.31) + short_wave * lerpf(0.07, 0.24 + weather * 0.17, exposure)
+
+func current_weather() -> float:
+	return lerpf(0.14,0.94,smoothstep(0.3,24.0,title_elapsed)) if title_open else float(state.weather)
+
+func hull_thrust_factor(forward_direction: Vector3) -> float:
+	var weather := current_weather()
+	var exposure := wave_exposure(boat.position)
+	var climb := maxf(0.0, wave(boat.position + forward_direction * 2.5) - wave(boat.position - forward_direction * 1.7))
+	return clampf(1.0 - weather*(0.18 + exposure*0.19) - minf(climb*0.43,0.47), 0.32, 1.0)
+
+func float_hull(delta: float, direction: Vector3) -> void:
+	var side := Vector3(-direction.z,0,direction.x)
+	var fore := wave(boat.position + direction*2.4)
+	var aft := wave(boat.position - direction*1.9)
+	var port := wave(boat.position + side*1.05)
+	var starboard := wave(boat.position - side*1.05)
+	var energy := current_weather() * wave_exposure(boat.position)
+	var trim := clampf((fore-aft)*0.24+sin(time*2.8)*energy*0.072,-0.42,0.42)
+	var heel := clampf((port-starboard)*0.38+sin(time*2.0+0.7)*energy*0.14,-0.49,0.49)
+	var height := (fore+aft+port+starboard)*0.25 + 0.10
+	var response := 1.0-exp(-delta*7.0) if delta>0.0 else 1.0
+	boat.rotation.y = -heading
+	float_body.position.y = lerpf(float_body.position.y,height,response)
+	float_body.rotation.z = lerpf(float_body.rotation.z,trim,response)
+	float_body.rotation.x = lerpf(float_body.rotation.x,heel,response)
+	update_mooring()
 
 func update_wake(direction: Vector3) -> void:
 	while not trail_history.is_empty() and time - trail_history.back().z > WAKE_LIFETIME:
@@ -506,7 +617,9 @@ func _physics_process(delta: float) -> void:
 	if hud == null:
 		return
 	time += delta
-	var paused: bool = not film.is_empty() or hud.modal_open()
+	var paused: bool = title_open or not state.boarded or not film.is_empty() or hud.modal_open()
+	if title_open:
+		title_elapsed += delta
 	if not paused:
 		state.clock = fposmod(state.clock + delta * 0.075, 24.0)
 		update_weather(delta)
@@ -518,8 +631,10 @@ func _physics_process(delta: float) -> void:
 		steering = steering.limit_length()
 		var turn_rate := 2.27 if state.installed.has("rudder") else 1.62
 		heading = wrapf(heading + steering.x * delta * turn_rate, -PI, PI)
-		var top_speed := 17.0 if not state.installed.has("engine") else 24.0
-		var desired := -steering.y * (top_speed if steering.y < 0.0 else 5.8)
+		var top_speed := 12.5 if not state.installed.has("engine") else 17.5
+		var facing := forward(heading)
+		var thrust := hull_thrust_factor(facing)
+		var desired := -steering.y * (top_speed if steering.y < 0.0 else 4.5) * thrust
 		speed = lerpf(speed, desired, 1.0 - exp(-delta * 2.45))
 		var path := forward(heading) * speed * delta
 		chasing = path.length() > 0.012 and can_sail(boat.position + path)
@@ -536,22 +651,15 @@ func _physics_process(delta: float) -> void:
 		chasing = false
 		speed = 0.0
 	var direction := forward(heading)
-	var side := Vector3(-direction.z, 0, direction.x)
-	var front := wave(boat.position + direction * 1.8)
-	var stern := wave(boat.position - direction * 1.55)
-	var port_wave := wave(boat.position + side * 0.75)
-	var starboard := wave(boat.position - side * 0.75)
-	boat.rotation.y = -heading
-	float_body.position.y = (front + stern + port_wave + starboard) * 0.25 + 0.1
-	float_body.rotation.z = clampf((front - stern) * 0.16, -0.25, 0.25)
-	float_body.rotation.x = clampf((port_wave - starboard) * 0.22, -0.26, 0.26)
-	var sun_angle: float = (state.clock - 6.0) * TAU / 24.0
+	float_hull(delta,direction)
+	var visual_clock: float = lerpf(17.25, 18.55, smoothstep(0.0,27.0,title_elapsed)) if title_open else state.clock
+	var sun_angle := (visual_clock - 6.0) * TAU / 24.0
 	var sun_direction := Vector3(cos(sun_angle) * 0.90, sin(sun_angle) * 0.83, -0.37).normalized()
 	var sun := sin(sun_angle)
 	var night := clampf((0.26 - sun) / 0.54, 0, 1)
 	var sunset := maxf(0, 1.0 - absf(sun) * 3.0)
 	var air := Color("#6e9690").lerp(Color("#29384f"), night).lerp(Color("#ba8063"), sunset * 0.43)
-	var weather: float = state.weather
+	var weather := current_weather()
 	air = air.lerp(Color("#4e6871"), weather * 0.72)
 	var next_sky := Vector3(night, sunset, weather)
 	if last_sky.distance_squared_to(next_sky) > 0.0009 or last_sun.distance_squared_to(sun_direction) > 0.0012:
@@ -581,7 +689,8 @@ func _physics_process(delta: float) -> void:
 		surf.pitch_scale = 1.0 + weather * 0.17
 	if music != null:
 		music.volume_db = -17.5 - weather * 6.2
-	voyage.animate(delta, time, boat.position, direction, night, weather, speed)
+	if not title_open:
+		voyage.animate(delta, time, boat.position, direction, night, weather, speed)
 	sea_material.set_shader_parameter("boat_position", Vector2(boat.position.x, boat.position.z))
 	sea_material.set_shader_parameter("heading", Vector2(direction.x, direction.z) * (-1.0 if speed < 0 else 1.0))
 	update_wake(direction)
@@ -595,20 +704,28 @@ func _physics_process(delta: float) -> void:
 			shore_distance = camera_distance
 			nearest_shore = Vector2(point.x,point.z)
 	sea_material.set_shader_parameter("shore", nearest_shore)
-	update_wildlife(delta, paused)
+	if not title_open:
+		update_wildlife(delta, paused)
 	clock_timer += delta
 	if clock_timer > 0.09:
 		clock_timer = 0
 		hud.refresh()
 
 func update_camera(delta: float) -> void:
+	if title_open:
+		var port := at(ports[LIGHTHOUSE_PORT])
+		var ease := smoothstep(0.0,24.0,title_elapsed)
+		camera.position = port + Vector3(-17.8 + ease*3.1,9.05 - ease*1.05,24.5 - ease*3.7)
+		camera.look_at(port + Vector3(-8.9,5.7,-4.2))
+		camera.fov = 56.0
+		return
 	if not film.is_empty():
 		film.elapsed += delta
 		var line: int = film.line
 		var site: int = film.port
-		var target := boat.position if site < 0 else at(ports[site]) - Vector3(0,-2.8,7)
+		var target := at(ports[DEPARTURE_PORT]) + Vector3(0,1.4,-1.3) if site < 0 else at(ports[site]) - Vector3(0,-2.8,7)
 		var distance := 12.5 if site < 0 else (47.0 if site == 3 else 33.0)
-		var yaw := heading + 2.34 + line * 0.61 if site < 0 else 1.27 + line * 0.51
+		var yaw := 0.43 + line * 0.44 if site < 0 else 1.27 + line * 0.51
 		yaw += float(film.elapsed) * 0.047
 		camera.position = target + forward(yaw) * distance + Vector3(0,5.7 + line * 1.45,0)
 		camera.look_at(target + Vector3.UP * (4.1 if site == 3 else 0.85))
@@ -631,7 +748,7 @@ func update_camera(delta: float) -> void:
 	camera.fov = lerpf(67.0, 76.0, lookout)
 
 func toggle_panorama() -> void:
-	if not film.is_empty() or hud.modal_open():
+	if title_open or not film.is_empty() or hud.modal_open():
 		return
 	state.panorama = not state.panorama
 	hud.refresh()
@@ -697,6 +814,10 @@ func waypoint() -> Dictionary:
 	return {}
 
 func nearby() -> Dictionary:
+	if title_open:
+		return {}
+	if not state.boarded:
+		return {"label":"Embarcar","boarding":true}
 	if state.chapter < 4 and sea_dist(ports[state.chapter]) < 6.1:
 		return {"label":"Entregar carta","port":state.chapter,"story":true}
 	if state.legend == 1:
@@ -709,12 +830,18 @@ func nearby() -> Dictionary:
 	return {}
 
 func interact() -> void:
-	if hud.modal_open() or not film.is_empty():
+	if title_open or hud.modal_open() or not film.is_empty():
 		return
 	var action := nearby()
 	if action.is_empty():
 		return
-	if action.get("story", false):
+	if action.get("boarding",false):
+		state.boarded = true
+		courier.hide()
+		hud.notice("Carta para Iara · Porto da Linha")
+		hud.refresh()
+		save_game()
+	elif action.get("story", false):
 		var index: int = action.port
 		state.chapter += 1
 		save_game()
@@ -783,6 +910,8 @@ func restore() -> void:
 		if memory.has(key):
 			state[key] = memory[key]
 	state.chapter = clampi(int(state.chapter), 0, 4)
+	if not memory.has("boarded"):
+		state.boarded = state.intro or state.chapter > 0
 	var stored: Array = saved.get("boat", [])
 	if stored.size() == 2 and LIMITS.has_point(Vector2(float(stored[0]), float(stored[1]))):
 		boat.position = Vector3(stored[0], 0, stored[1])
@@ -790,6 +919,8 @@ func restore() -> void:
 	camera_heading = heading
 
 func save_game() -> void:
+	if title_open:
+		return
 	var file := FileAccess.open(SAVE_PATH + ".next", FileAccess.WRITE)
 	if file == null:
 		return

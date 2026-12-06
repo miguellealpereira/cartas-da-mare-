@@ -20,6 +20,8 @@ var book_backdrop: ColorRect
 var card: PanelContainer
 var content: VBoxContainer
 var film_card: PanelContainer
+var title_panel: PanelContainer
+var play_button: Button
 var film_content: VBoxContainer
 var clock_label: Label
 var title_label: Label
@@ -109,6 +111,18 @@ func _ready() -> void:
 	film_content.add_theme_constant_override("separation", 7)
 	film_card.add_child(film_content)
 	film_card.hide()
+	title_panel = PanelContainer.new()
+	title_panel.add_theme_stylebox_override("panel", style(Color("#14282ae8"), 12, 28, Color("#b69566")))
+	layout.add_child(title_panel)
+	place(title_panel, 0.045, 0.23, 0.045, 0.23, 0, 0, 369, 255)
+	var menu := VBoxContainer.new()
+	menu.add_theme_constant_override("separation", 14)
+	title_panel.add_child(menu)
+	menu.add_child(label("ARQUIPÉLAGO DO VIDRO",14,GOLD))
+	menu.add_child(label("Cartas da Maré",43,CREAM))
+	paragraph(menu,"Entre a luz do farol e o vento do mar, uma carta espera a sua vez.",CREAM)
+	play_button = action(menu,"Jogar",game.enter_game)
+	play_button.custom_minimum_size.y = 51
 	refresh()
 
 func place(control: Control, left: float, top: float, right: float, bottom: float, x1: float, y1: float, x2: float, y2: float) -> void:
@@ -151,6 +165,7 @@ func action(parent: Control, text: String, callback: Callable) -> Button:
 	button.add_theme_font_size_override("font_size", 17)
 	button.add_theme_color_override("font_color", BROWN)
 	button.add_theme_color_override("font_hover_color", BROWN)
+	button.add_theme_color_override("font_focus_color", BROWN)
 	button.add_theme_color_override("font_pressed_color", BROWN)
 	button.add_theme_color_override("font_disabled_color", CREAM)
 	button.add_theme_stylebox_override("normal", style(GOLD, 6, 10))
@@ -232,6 +247,17 @@ func open_panel(kicker: String, title: String) -> void:
 func message(kicker: String, title: String, text: String) -> void:
 	open_panel(kicker,title)
 	paragraph(content,text)
+
+func show_title() -> void:
+	stop_controls()
+	navigation.hide()
+	film_card.hide()
+	title_panel.show()
+	play_button.grab_focus()
+
+func close_title() -> void:
+	title_panel.hide()
+	navigation.show()
 
 func show_film() -> void:
 	stop_controls()
@@ -385,6 +411,8 @@ func steer_at(position: Vector2) -> void:
 	knob.position = (wheel.size-knob.size)*0.5 + helm*30.0
 
 func _input(event: InputEvent) -> void:
+	if game.title_open:
+		return
 	if event.is_action_pressed("ui_cancel"):
 		if not game.film.is_empty():
 			game.advance_film(true)
