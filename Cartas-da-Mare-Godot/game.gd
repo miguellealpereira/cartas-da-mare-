@@ -440,12 +440,12 @@ func build_port(port: Dictionary, index: int) -> void:
 		island.add_child(beam)
 		house(island, Vector3(-4, 3.5, -8), 0.83, port.roof)
 	elif port.kind == "ceramics":
-		house(island,Vector3(-3,3.5,-8),1.05,port.roof)
+		COASTAL_MODELS.timber_cottage(island, Vector3(-3.6, 3.5, -8.5), 1.05, 0.12)
 		cone(island,Vector3(4,4.45,-8),1.35,0.96,2.2,"#8c5040",10)
 		cone(island,Vector3(4,5.7,-8),0.42,0.35,1.26,"#574034",8)
 		block(island,Vector3(4,4.1,-6.92),Vector3(.65,.49,.12),"#dc8c55",1.0)
 	elif port.kind == "bells":
-		house(island,Vector3(-4,3.5,-10),0.83,port.roof)
+		COASTAL_MODELS.timber_cottage(island, Vector3(-4.4, 3.5, -10), 0.88, -0.11)
 		for x in [2.9,6.1]:
 			block(island,Vector3(x,6,-9),Vector3(.35,5.0,.35),"#6c5343")
 		block(island,Vector3(4.5,8.37,-9),Vector3(3.67,.28,.44),"#6c5343")
@@ -459,7 +459,7 @@ func build_port(port: Dictionary, index: int) -> void:
 	else:
 		house(island, Vector3(-3, 3.5, -8), 1.02, port.roof)
 		if port.kind != "orchard":
-			house(island, Vector3(4, 3.5, -11), 0.84, "#8f5d47")
+			COASTAL_MODELS.timber_cottage(island, Vector3(4.4, 3.5, -11), 0.88, -0.19)
 	if port.kind == "workshop":
 		block(island, Vector3(3.1, 2.1, -4.3), Vector3(3.6, 0.31, 4.3), "#927658")
 		for j in 4:
@@ -911,7 +911,7 @@ func update_wildlife(delta: float, paused: bool) -> void:
 			radius = 13.0
 		animal.position = at(creature) + forward(time * pace) * radius
 		animal.rotation.y = -time * pace - PI / 2.0
-		MARINE_MODELS.pose(animal, creature.id, time, wave(animal.position))
+		MARINE_MODELS.pose(animal, creature.id, time, wave(animal.position), delta)
 		if paused or sea_dist(creature) > 49 or camera.is_position_behind(animal.position) or not camera.is_position_in_frustum(animal.position):
 			wildlife_dwell[creature.id] = 0
 			continue

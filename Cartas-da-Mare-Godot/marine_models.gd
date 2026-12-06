@@ -1,5 +1,6 @@
 extends RefCounted
 
+const HUMPBACK = preload("res://art/models/humpback.glb")
 const CRAFT = preload("res://mesh_craft.gd")
 const LIGHT_SKIN = preload("res://luminous_skin.gdshader")
 
@@ -81,54 +82,23 @@ static func appendage(animal: Node3D, name: String, position: Vector3) -> Node3D
 	return joint
 
 static func whale(game: Node3D, animal: Node3D) -> void:
-	var shell := CRAFT.new()
-	var profile: Array[Vector4] = [
-		Vector4(-6.48,-.32,.079,.14),Vector4(-5.69,-.27,.25,.35),Vector4(-4.76,-.09,.43,.54),
-		Vector4(-3.65,.17,.69,.85),Vector4(-2.14,.34,1.16,1.15),Vector4(-.67,.39,1.43,1.51),
-		Vector4(1.1,.35,1.59,1.62),Vector4(2.60,.30,1.40,1.48),Vector4(3.75,.21,1.18,1.27),
-		Vector4(4.71,.17,.86,.98),Vector4(5.28,.04,.53,.69),Vector4(5.66,-.08,.23,.43),Vector4(5.83,-.13,.022,.033)
-	]
-	spindle(shell,profile,28,Color("#4f8791"),Color("#9aa5a5"))
-	var body := CRAFT.attach(game,animal,shell.finish(),"Corpo da baleia",.16)
+	var swimmer := HUMPBACK.instantiate() as Node3D
+	swimmer.name = "Jubarte"
+	swimmer.position.y = -1.88
+	swimmer.rotation.y = PI / 2.0
+	animal.add_child(swimmer)
+	var mesh := swimmer.find_child("humpback_whale", true, false) as MeshInstance3D
 	var coat := ShaderMaterial.new()
 	coat.shader = LIGHT_SKIN
-	body.material_override = coat
-	var details := CRAFT.new()
-	foil(details,[Vector4(0,.55,-.66,0),Vector4(.17,.38,-.55,-.015),Vector4(.37,.057,-.44,-.018),
-		Vector4(.66,-.24,-.56,-.023),Vector4(.85,-.49,-.54,-.027)],.15,-1.0,Color("#386674"),Color("#49717c"))
-	# A standalone dorsal fin rises above the spine.
-	var dorsal := CRAFT.attach(game,animal,details.finish(),"Barbatana dorsal",.20)
-	dorsal.position = Vector3(-2.27,1.36,0)
-	dorsal.rotation.x = PI*.5
-	var expression := CRAFT.new()
-	for side in [-1.0,1.0]:
-		expression.taper([Vector3(5.65,-.16,.23*side),Vector3(4.67,-.41,.79*side),Vector3(3.67,-.49,1.09*side),
-			Vector3(2.62,-.43,1.34*side),Vector3(1.44,-.25,1.51*side)],[.035,.045,.043,.052,.016],Color("#273d46"),6)
-		expression.ellipsoid(Vector3(2.70,.043,1.478*side),Vector3(.22,.137,.081),Color("#374e54"),12,7)
-		expression.ellipsoid(Vector3(2.79,.081,1.508*side),Vector3(.14,.10,.071),Color("#162e36"),12,6)
-		expression.ellipsoid(Vector3(2.83,.119,1.558*side),Vector3(.040,.032,.018),Color("#a9ced0"),8,5)
-		for row in 5:
-			var offset := row*.16
-			expression.taper([Vector3(4.41-offset*.2,-.629-offset*.47,(.65-offset*.17)*side),
-				Vector3(3.0,-.86-offset*.29,(.73-offset*.24)*side),
-				Vector3(1.55,-1.00-offset*.30,(.58-offset*.23)*side)],[.018,.023,.007],Color("#587078"),5)
-		expression.ellipsoid(Vector3(3.16,1.414,.17*side),Vector3(.30,.065,.086),Color("#365c67"),11,5)
-	CRAFT.attach(game,animal,expression.finish(),"Olhos e sulcos da garganta",.18)
-	for side in [-1.0,1.0]:
-		var joint := appendage(animal,"Left" if side<0 else "Right",Vector3(1.31,-.66,.95*side))
-		var paddle := CRAFT.new()
-		foil(paddle,[Vector4(0,.80,-.94,0),Vector4(.88,.53,-1.05,-.10),Vector4(1.57,.04,-1.30,-.20),
-			Vector4(2.17,-.47,-1.45,-.27),Vector4(2.73,-.93,-1.51,-.26),Vector4(3.08,-1.37,-1.52,-.18),
-			Vector4(3.20,-1.58,-1.58,-.17)],.18,side,Color("#416e7c"),Color("#799ea0"))
-		CRAFT.attach(game,joint,paddle.finish(),"Barbatana peitoral",.18)
-	var tail := appendage(animal,"Tail",Vector3(-5.67,-.28,0))
-	var flukes := CRAFT.new()
-	for side in [-1.0,1.0]:
-		foil(flukes,[Vector4(0,.28,-.84,0),Vector4(.46,.08,-1.52,.02),Vector4(1.13,-.15,-1.93,.085),
-			Vector4(1.94,-.55,-2.15,.16),Vector4(2.73,-1.15,-2.28,.27),Vector4(3.43,-1.97,-2.35,.38),
-			Vector4(3.73,-2.42,-2.43,.41)],.20,side,Color("#407988"),Color("#597d87"))
-	CRAFT.attach(game,tail,flukes.finish(),"Cauda bifurcada",.22)
-	var mist := appendage(animal,"Breath",Vector3(3.18,1.44,0))
+	coat.set_shader_parameter("whale_model", true)
+	mesh.material_override = coat
+	animal.set_meta("luminous_coat", coat)
+	var player := swimmer.get_node("AnimationPlayer") as AnimationPlayer
+	player.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
+	player.get_animation("swim").loop_mode = Animation.LOOP_LINEAR
+	player.play("swim")
+	animal.set_meta("swim_cycle", player)
+	var mist := appendage(animal,"Breath",Vector3(4.52,1.56,0))
 	var drops := CRAFT.new()
 	for jet in 7:
 		var t := jet/7.0
@@ -216,24 +186,22 @@ static func phoenix(game: Node3D, animal: Node3D) -> void:
 			.19,Color("#ac4e46").lerp(Color("#faac5a"),absf(d)/4.0),1.0)
 	CRAFT.attach(game,plume,ribbons.finish(),"Leque de penas",.16,.08)
 
-static func pose(animal: Node3D, species: String, time: float, surface: float) -> void:
-	var left := animal.get_node("Left") as Node3D
-	var right := animal.get_node("Right") as Node3D
-	var tail := animal.get_node("Tail") as Node3D
+static func pose(animal: Node3D, species: String, time: float, surface: float, delta: float) -> void:
+	var left := animal.get_node_or_null("Left") as Node3D
+	var right := animal.get_node_or_null("Right") as Node3D
+	var tail := animal.get_node_or_null("Tail") as Node3D
 	match species:
 		"whale":
 			var stroke := time * 0.90
 			animal.position.y = surface - 0.08 + sin(stroke) * 0.98
 			animal.rotation.z = cos(stroke) * 0.135
-			left.rotation.x = -0.15 + sin(stroke - 0.35) * 0.15
-			right.rotation.x = 0.15 - sin(stroke - 0.35) * 0.15
-			tail.rotation.z = sin(stroke - 1.16) * 0.32
+			var swimmer := animal.get_meta("swim_cycle") as AnimationPlayer
+			swimmer.advance(delta * 0.69)
 			var breath := animal.get_node("Breath") as Node3D
 			var plume := clampf((fposmod(stroke, TAU) - 0.84) / 0.85, 0.0, 1.0)
 			breath.visible = plume > 0.0 and plume < 1.0
 			breath.scale = Vector3(0.1, 0.1, 0.1).lerp(Vector3(1.42, 1.1, 1.42), sin(plume * PI))
-			var body := animal.get_node("Corpo da baleia") as MeshInstance3D
-			var coat := body.material_override as ShaderMaterial
+			var coat := animal.get_meta("luminous_coat") as ShaderMaterial
 			coat.set_shader_parameter("light_pulse", 0.85 + sin(stroke * 1.7) * 0.22)
 		"manta":
 			var sweep := time * 2.18

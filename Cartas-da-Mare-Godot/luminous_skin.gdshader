@@ -4,9 +4,10 @@ render_mode diffuse_burley;
 varying vec3 skin;
 uniform float light_pulse = 0.8;
 uniform float brightness = 1.0;
+uniform bool whale_model = false;
 
 void vertex() {
-	skin = VERTEX;
+	skin = whale_model ? vec3(VERTEX.z, VERTEX.y - 2.0, -VERTEX.x) : VERTEX;
 }
 
 void fragment() {

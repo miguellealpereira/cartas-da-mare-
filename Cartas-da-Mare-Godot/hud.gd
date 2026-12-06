@@ -412,6 +412,8 @@ func open_journal() -> void:
 			content.add_child(pages)
 			action(pages,"← Anterior",change_species.bind(-1)).disabled = species == 0
 			action(pages,"Próxima →",change_species.bind(1)).disabled = species == game.data.wildlife.size()-1
+			if creature.id == "whale":
+				paragraph(content, "Modelo 3D: Humpback whale by Animundo (animundo.app), CC BY 4.0. Material luminoso e sopro adaptados para o jogo.")
 		2:
 			for i in game.ports.size():
 				action(content,game.ports[i].name,game.mark.bind("port%d" % i))

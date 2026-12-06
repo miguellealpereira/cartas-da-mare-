@@ -1,5 +1,7 @@
 extends RefCounted
 
+const PINE = preload("res://art/models/pine.glb")
+const COTTAGE = preload("res://art/models/cottage.glb")
 const CRAFT = preload("res://mesh_craft.gd")
 
 static func weighted(seed_: int, a: Color, b: Color) -> Color:
@@ -7,14 +9,28 @@ static func weighted(seed_: int, a: Color, b: Color) -> Color:
 
 static func tree(game: Node3D, parent: Node3D, position: Vector3, seed_: int, orchard: bool, size_: float) -> void:
 	var trees: Dictionary = game.tree_meshes
-	var variant := posmod(seed_,4)
-	var key := "orchard-%d"%variant if orchard else "coastal-%d"%variant
-	if not trees.has(key):
-		trees[key] = orchard_tree(variant) if orchard else pine(variant)
-	var canopy := CRAFT.attach(game,parent,trees[key],"Laranjeira" if orchard else "Pinheiro")
+	var canopy: Node3D
+	if orchard:
+		var variant := posmod(seed_, 4)
+		if not trees.has(variant):
+			trees[variant] = orchard_tree(variant)
+		canopy = CRAFT.attach(game, parent, trees[variant], "Laranjeira")
+		canopy.scale = Vector3.ONE * size_
+	else:
+		canopy = PINE.instantiate() as Node3D
+		canopy.name = "Pinheiro costeiro"
+		parent.add_child(canopy)
+		canopy.scale = Vector3(0.29, 0.30, 0.29) * size_
 	canopy.position = position
-	canopy.rotation.y = seed_*1.38
-	canopy.scale = Vector3(size_*(0.92+sin(seed_*.7)*.10),size_,size_)
+	canopy.rotation.y = seed_ * 1.38
+
+static func timber_cottage(parent: Node3D, position: Vector3, size_: float, yaw: float) -> void:
+	var cottage := COTTAGE.instantiate() as Node3D
+	cottage.name = "Casa enxaimel"
+	parent.add_child(cottage)
+	cottage.position = position
+	cottage.scale = Vector3.ONE * 0.51 * size_
+	cottage.rotation.y = yaw
 
 static func rock(game: Node3D, parent: Node3D, position: Vector3, bearing: float, color: String) -> void:
 	var builder := CRAFT.new()
@@ -23,45 +39,6 @@ static func rock(game: Node3D, parent: Node3D, position: Vector3, bearing: float
 	builder.ellipsoid(Vector3(-0.84, -0.42, 0.55), Vector3(1.18, 0.88, 1.05), Color(color).darkened(0.16), 7, 4, 0.28, tilt)
 	var boulder := CRAFT.attach(game, parent, builder.finish(), "Rocha costeira", 0.73)
 	boulder.position = position
-
-static func pine(seed_: int) -> ArrayMesh:
-	var tree := CRAFT.new()
-	var bark := Color("#5c4536")
-	var needles := Color("#283e36")
-	var tips := Color("#687d55")
-	var lean := Vector3(.38+seed_*.053,0,-.31+seed_*.10)
-	var trunk: Array[Vector3] = [Vector3(0,-.24,0),lean*.1+Vector3.UP*1.42,lean*.48+Vector3.UP*3.6,lean+Vector3.UP*5.45]
-	tree.taper(trunk,[.27,.21,.111,.021],bark,9)
-	for root in 4:
-		var a := root*TAU/4.0+seed_
-		var dir := Vector3(cos(a),0,sin(a))
-		tree.taper([Vector3(0,.37,0),dir*.42+Vector3.UP*.04,dir*.72-Vector3.UP*.16],[.15,.10,.012],bark,6)
-	for i in 18:
-		var level := i/18.0
-		var a := i*2.399963+seed_*0.83
-		var dir := Vector3(cos(a),0,sin(a))
-		var side := Vector3(-dir.z,0,dir.x)
-		var start := Vector3.UP*(1.20+level*4.02)+lean*level
-		var reach := lerpf(2.18,.39,pow(level,.92))*(.84+.16*sin(i*2.7+seed_))
-		var elbow := start+dir*reach*.57-Vector3.UP*reach*.16
-		var end := start+dir*reach+Vector3.UP*reach*.07
-		tree.taper([start,elbow,end],[lerpf(.115,.031,level),.058*(1.0-level*.75),.012],bark,6)
-		for j in 4:
-			var ratio := .37+j*.18
-			var branch := start.lerp(end,ratio)-Vector3.UP*(sin(PI*ratio)*reach*.14)
-			var fork := side*reach*(.16 if j%2==0 else -.17)
-			if j<3:
-				tree.taper([branch-dir*.14,branch+fork-Vector3.UP*.10,branch+fork*1.68+dir*.15],[.046,.025,.008],bark,5)
-			var color := weighted(i*11+j+seed_,needles,tips)
-			var clump := lerpf(.66,.23,level)*(1.0-.19*ratio)
-			var turn := Basis(Vector3.UP,-a)
-			tree.ellipsoid(branch+fork*1.27+Vector3.UP*.06,Vector3(clump*1.3,clump*.64,clump*.80),color,7,4,.28,turn)
-			if j<2:
-				tree.ellipsoid(branch-fork*.85+Vector3.UP*clump*.32,Vector3(clump,.45*clump,.75*clump),color.darkened(.12),6,3,.28,turn)
-			if j>=1:
-				tree.ellipsoid(branch+dir*.17+Vector3.UP*clump*.58,Vector3(clump*.70,clump*.51,clump*.57),color.lightened(.08),7,3,.22,turn)
-	tree.ellipsoid(trunk[-1]-Vector3.UP*.27,Vector3(.32,.60,.32),tips.darkened(.17),8,5,.20)
-	return tree.finish()
 
 static func orchard_tree(seed_: int) -> ArrayMesh:
 	var tree := CRAFT.new()
