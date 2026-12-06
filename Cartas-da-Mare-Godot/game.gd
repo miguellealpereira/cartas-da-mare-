@@ -6,6 +6,8 @@ const SEA = preload("res://sea.gdshader")
 const SKY = preload("res://sky.gdshader")
 const HUD = preload("res://hud.gd")
 const WORLD = Vector2(410, 485)
+const WAKE_POINTS := 10
+const WAKE_LIFETIME := 1.9
 const MOBILE_SCALES := [0.60, 0.70, 0.80]
 const LIMITS = Rect2(-465, -625, 935, 950)
 
@@ -30,6 +32,10 @@ var sea_material: ShaderMaterial
 var water_geometry: MeshInstance3D
 var mobile_profile := OS.has_feature("mobile") or OS.get_cmdline_user_args().has("--mobile-profile")
 var last_sky := Vector3(-1, -1, -1)
+var last_sun := Vector3.ZERO
+var trail_history: Array[Vector4] = []
+var wake_uniform := PackedVector4Array()
+var wake_sample_at := 0.0
 var coast_positions := PackedVector2Array()
 var weather_random := RandomNumberGenerator.new()
 var quality_level := 1
@@ -150,6 +156,7 @@ func build_sky() -> void:
 	sky.radiance_size = Sky.RADIANCE_SIZE_32
 	sky_material = ShaderMaterial.new()
 	sky_material.shader = SKY
+	sky_material.set_shader_parameter("cloud_noise", preload("res://clouds.png"))
 	sky.sky_material = sky_material
 	environment.sky = sky
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
@@ -200,6 +207,8 @@ func build_sea() -> void:
 	water_geometry.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	sea_material = ShaderMaterial.new()
 	sea_material.shader = SEA
+	sea_material.set_shader_parameter("foam_noise", preload("res://clouds.png"))
+	wake_uniform.resize(WAKE_POINTS)
 	sea_material.set_shader_parameter("coast_centers", coast_positions)
 	water_geometry.material_override = sea_material
 	add_child(water_geometry)
@@ -373,7 +382,46 @@ func wave(point: Vector3) -> float:
 	var weather: float = state.weather
 	var long_wave := sin(point.x * 0.145 + point.z * 0.102 - time * lerpf(1.36, 1.76, weather))
 	var short_wave := sin(-point.x * 0.34 + point.z * 0.245 + time * 1.66)
-	return long_wave * lerpf(0.10, 0.79 + weather * 0.68, exposure) + short_wave * lerpf(0.07, 0.24 + weather * 0.17, exposure)
+	var amplitude := lerpf(0.10, 0.79 + weather * 0.68, exposure)
+	var shape := long_wave + (long_wave * long_wave - 0.5) * 0.27 * exposure
+	var cross_wave := sin(point.x * 0.071 - point.z * 0.183 - time * 1.12)
+	return shape * amplitude + cross_wave * exposure * (0.19 + weather * 0.23) + short_wave * lerpf(0.07, 0.24 + weather * 0.17, exposure)
+
+func update_wake(direction: Vector3) -> void:
+	while not trail_history.is_empty() and time - trail_history.back().z > WAKE_LIFETIME:
+		trail_history.pop_back()
+	var moving := chasing and absf(speed) > 2.4
+	var stern := boat.position - direction * (1.46 if speed >= 0.0 else -1.2)
+	var current := Vector4(stern.x, stern.z, time, clampf(absf(speed) / 22.0, 0, 1))
+	var count := 0
+	if moving:
+		if not trail_history.is_empty():
+			var previous := Vector2(trail_history[0].x, trail_history[0].y)
+			if previous.distance_squared_to(Vector2(stern.x, stern.z)) > 100.0:
+				trail_history.clear()
+		wake_uniform[0] = current
+		count = 1
+	for point in trail_history:
+		if count >= WAKE_POINTS:
+			break
+		wake_uniform[count] = point
+		count += 1
+	if moving and time >= wake_sample_at:
+		wake_sample_at = time + 0.19
+		trail_history.push_front(current)
+		if trail_history.size() >= WAKE_POINTS:
+			trail_history.pop_back()
+	sea_material.set_shader_parameter("wake_count", count)
+	if count > 1:
+		var low := Vector2(wake_uniform[0].x, wake_uniform[0].y)
+		var high := low
+		for i in range(1, count):
+			var point := Vector2(wake_uniform[i].x, wake_uniform[i].y)
+			low = low.min(point)
+			high = high.max(point)
+		sea_material.set_shader_parameter("wake_bounds", Vector4(low.x-5.8, low.y-5.8, high.x+5.8, high.y+5.8))
+		sea_material.set_shader_parameter("wake_trail", wake_uniform)
+	sea_material.set_shader_parameter("speed_foam", current.w if moving else 0.0)
 
 func update_weather(delta: float) -> void:
 	state.weather_timer -= delta
@@ -480,15 +528,21 @@ func _physics_process(delta: float) -> void:
 	float_body.position.y = (front + stern + port_wave + starboard) * 0.25 + 0.1
 	float_body.rotation.z = clampf((front - stern) * 0.16, -0.25, 0.25)
 	float_body.rotation.x = clampf((port_wave - starboard) * 0.22, -0.26, 0.26)
-	var sun := sin((state.clock - 6.0) * TAU / 24.0)
+	var sun_angle: float = (state.clock - 6.0) * TAU / 24.0
+	var sun_direction := Vector3(cos(sun_angle) * 0.90, sin(sun_angle) * 0.83, -0.37).normalized()
+	var sun := sin(sun_angle)
 	var night := clampf((0.26 - sun) / 0.54, 0, 1)
 	var sunset := maxf(0, 1.0 - absf(sun) * 3.0)
 	var air := Color("#6e9690").lerp(Color("#29384f"), night).lerp(Color("#ba8063"), sunset * 0.43)
 	var weather: float = state.weather
 	air = air.lerp(Color("#4e6871"), weather * 0.72)
 	var next_sky := Vector3(night, sunset, weather)
-	if last_sky.distance_squared_to(next_sky) > 0.0009:
+	if last_sky.distance_squared_to(next_sky) > 0.0009 or last_sun.distance_squared_to(sun_direction) > 0.0012:
 		last_sky = next_sky
+		last_sun = sun_direction
+		sky_material.set_shader_parameter("sun_direction", sun_direction)
+		sky_material.set_shader_parameter("wind_shift", time * 0.0034)
+		sea_material.set_shader_parameter("sun_direction", sun_direction)
 		sky_material.set_shader_parameter("night", night)
 		sky_material.set_shader_parameter("sunset", sunset)
 		sky_material.set_shader_parameter("weather", weather)
@@ -497,7 +551,7 @@ func _physics_process(delta: float) -> void:
 	environment.ambient_light_energy = lerpf(0.82, 0.46, night)
 	lighting.light_energy = lerpf(1.18, 0.2, night) * (1.0 - weather * 0.46)
 	lighting.light_color = Color("#fff2d4").lerp(Color("#eca277"), sunset * 0.63).lerp(Color("#86a1d1"),night * 0.79)
-	lighting.rotation_degrees.x = -24.0 - 39 * maxf(sun, 0)
+	lighting.look_at(-sun_direction if sun > -0.02 else sun_direction)
 	beam.rotation = Vector3(-0.18, time * 0.52, 0)
 	water_geometry.position = boat.position
 	sea_material.set_shader_parameter("clock", time)
@@ -510,7 +564,7 @@ func _physics_process(delta: float) -> void:
 		surf.pitch_scale = 1.0 + weather * 0.17
 	sea_material.set_shader_parameter("boat_position", Vector2(boat.position.x, boat.position.z))
 	sea_material.set_shader_parameter("heading", Vector2(direction.x, direction.z) * (-1.0 if speed < 0 else 1.0))
-	sea_material.set_shader_parameter("wake", clampf(absf(speed) / 20.0,0,1) if chasing else 0.0)
+	update_wake(direction)
 	update_camera(delta)
 	var nearest_shore := Vector2(3000, 3000)
 	var shore_distance := 73.0 * 73.0
