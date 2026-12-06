@@ -1,9 +1,14 @@
 extends Node3D
 
+const MODELS = preload("res://imported_models.gd")
+const GULL = preload("res://art/models/herring_gull.glb")
+const FISH_MODEL = preload("res://art/models/parrotfish.glb")
+
 const BIRDS := 7
 const FISH := 5
 
-var flock: MultiMeshInstance3D
+var flock: Node3D
+var jumping_fish: Array[Node3D] = []
 var program: ShaderMaterial
 var random := RandomNumberGenerator.new()
 var flock_origin := Vector3.ZERO
@@ -21,6 +26,11 @@ func _ready() -> void:
 	random.randomize()
 	school_members.resize(FISH)
 	build_flock()
+	for i in 2:
+		var fish := MODELS.place(FISH_MODEL, self, Vector3.ZERO, Vector3.ONE * 1.45)
+		MODELS.loop(fish, "swim", 1.1)
+		fish.hide()
+		jumping_fish.append(fish)
 	if DisplayServer.get_name() != "headless":
 		shore_call = AudioStreamPlayer3D.new()
 		shore_call.stream = preload("res://gulls.ogg")
@@ -30,30 +40,12 @@ func _ready() -> void:
 		add_child(shore_call)
 
 func build_flock() -> void:
-	var surface := SurfaceTool.new()
-	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var triangles: Array[Vector3] = [
-		Vector3(0.27,0.02,0), Vector3(-0.24,0.0,0), Vector3(-0.19,0.03,0.13),
-		Vector3(0.19,0.02,0),Vector3(0.03,0.05,0.39),Vector3(-0.14,0,0.14),
-		Vector3(0.03,0.05,0.39),Vector3(-0.18,0.02,0.76),Vector3(-0.14,0,0.14),
-		Vector3(0.19,0.02,0),Vector3(-0.14,0,0.14),Vector3(-0.24,-0.02,0.02)
-	]
-	for i in triangles.size():
-		surface.set_color(Color("#4e5863") if i in [6,7,8] else Color("#e7e4d5"))
-		surface.add_vertex(triangles[i])
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	mat.vertex_color_use_as_albedo = true
-	flock = MultiMeshInstance3D.new()
-	flock.multimesh = MultiMesh.new()
-	flock.multimesh.transform_format = MultiMesh.TRANSFORM_3D
-	flock.multimesh.mesh = surface.commit()
-	flock.multimesh.instance_count = BIRDS * 2
-	flock.material_override = mat
-	flock.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	flock.custom_aabb = AABB(Vector3(-510, 0, -660), Vector3(1050, 59, 1050))
+	flock = Node3D.new()
 	add_child(flock)
+	for i in BIRDS:
+		var gull := MODELS.place(GULL, flock, Vector3.ZERO, Vector3.ONE * 1.17)
+		var wings := MODELS.loop(gull, "fly", 0.94 + i * 0.024)
+		wings.seek(wings.get_animation("fly").length * i / BIRDS)
 
 func animate(delta: float, clock: float, boat: Vector3, course: Vector3, dusk: float, storm: float, boat_speed: float) -> void:
 	var side := Vector3(-course.z, 0, course.x)
@@ -78,13 +70,9 @@ func animate_flock(delta: float, clock: float, boat: Vector3, course: Vector3, s
 		var order := float(i + 1)
 		var offset := tangent * (sin(i * 2.4) * order * 0.39) - motion.normalized() * (order * 0.69)
 		var mark := formation + offset + Vector3.UP * (7.2 + cos(angle + i * 0.21)*2.40 + order * 0.22)
-		var yaw := Basis(Vector3.UP, facing)
-		var flap := sin(clock * 5.9 + order * 1.43) * (0.37 + sin(angle + i) * 0.12)
-		for wing in 2:
-			var basis := yaw * Basis(Vector3.RIGHT, flap if wing == 0 else -flap)
-			if wing == 1:
-				basis.z *= -1.0
-			flock.multimesh.set_instance_transform(i*2+wing, Transform3D(basis.scaled(Vector3.ONE*1.28),mark))
+		var gull := flock.get_child(i) as Node3D
+		gull.position = mark
+		gull.rotation = Vector3(0.05, facing + PI / 2.0, sin(angle + i) * 0.17)
 	call_timer -= delta
 	if call_timer <= 0.0:
 		call_timer = random.randf_range(15.0, 26.0)
@@ -110,6 +98,8 @@ func animate_school(delta: float, clock: float, boat: Vector3, course: Vector3, 
 	reveal *= (1.0 - dusk * 0.74) * (1.0 - storm * 0.79)
 	program.set_shader_parameter("school_visibility", reveal)
 	if reveal <= 0.002:
+		for fish in jumping_fish:
+			fish.hide()
 		return
 	var center := school_origin + school_velocity * school_elapsed
 	var axis := school_velocity.normalized()
@@ -120,3 +110,13 @@ func animate_school(delta: float, clock: float, boat: Vector3, course: Vector3, 
 		var location := center - axis * (i * 0.57) + crosswise * (sin(phase * 0.61) * 0.18 + (i % 3 - 1) * 0.73)
 		school_members[i] = Vector4(location.x, location.y, axis.x, axis.y)
 	program.set_shader_parameter("school_fish", school_members)
+	for i in jumping_fish.size():
+		var fish := jumping_fish[i]
+		var leap := (school_elapsed - 1.9 - i * 0.71) / 0.57
+		fish.visible = leap > 0.0 and leap < 1.0 and reveal > 0.38
+		if fish.visible:
+			var mark := school_members[i]
+			var point := Vector3(mark.x, 0, mark.y)
+			point.y = get_parent().wave(point) + sin(leap * PI) * 0.49 - 0.08
+			fish.position = point
+			fish.rotation = Vector3(-cos(leap * PI) * 0.53, atan2(axis.x, axis.y), 0)

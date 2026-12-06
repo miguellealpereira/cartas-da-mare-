@@ -5,3 +5,21 @@
 - **Humpback whale by Animundo (animundo.app)**, CC BY 4.0. A malha, o esqueleto e a animação de nado vêm do modelo original. O jogo aplica um material bioluminescente, muda a apresentação da animação e acrescenta o jato d’água. [Modelo original](https://animundo.app/animals/humpback_whale/) · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
 
 Os dois modelos da tevy foram convertidos para remover a compressão de geometria que o importador do Godot não aceita. [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)
+
+## Arquipélago e embarcação
+
+Todos os modelos da tevy abaixo estão sob [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). As malhas foram convertidas para o Godot e tiveram escala, orientação ou montagem adaptadas.
+
+- [Fishing Trawler](https://tevy.dev/models/fishing-trawler), [Lighthouse](https://tevy.dev/models/lighthouse), [Wooden Lake Jetty](https://tevy.dev/models/wooden-jetty) e [Falu Red Boathouse](https://tevy.dev/models/boathouse).
+- [Granite Cliff Face](https://tevy.dev/models/cliff-face), [Medium Limestone Boulder](https://tevy.dev/models/limestone-boulder-medium) e [Apple Tree](https://tevy.dev/models/apple-tree).
+- [Spruce Log Pile](https://tevy.dev/models/log-pile), [Wooden Crate](https://tevy.dev/models/wooden-crate), [Wood-Fired Pizza Oven](https://tevy.dev/models/pizza-oven), [Radio Mast Camp](https://tevy.dev/models/radio-mast-camp) e [Storm Lantern](https://tevy.dev/models/storm-lantern).
+- [Manta Ray](https://tevy.dev/models/manta-ray), com a animação de nado original.
+
+Modelos da Mint sob [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/), com escala e orientação ajustadas.
+
+- [Fisherman Character](https://mint.gg/free-3d-models/fisherman-character), [Brass Ship Bell](https://mint.gg/free-3d-models/brass-ship-bell), [Red Navigation Buoy](https://mint.gg/free-3d-models/red-navigation-buoy) e [Stylized Fantasy Phoenix](https://mint.gg/free-3d-models/stylized-fantasy-phoenix). A fênix ganhou animação de asas e material emissivo.
+
+Modelos adicionais da Animundo sob [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), com escala, montagem e apresentação de animações adaptadas.
+
+- [Herring gull by Animundo (animundo.app)](https://animundo.app/animals/herring_gull/).
+- [Parrotfish by Animundo (animundo.app)](https://animundo.app/animals/parrotfish/).

@@ -124,7 +124,7 @@
           "id": "amalia",
           "name": "Amália",
           "role": "Cuidadora do pomar",
-          "line": "“O vento daqui deixa as laranjas menores. Na minha opinião, também as deixa mais doces.”"
+          "line": "“O vento daqui deixa as maçãs menores. Na minha opinião, também as deixa mais doces.”"
         },
         {
           "id": "teo",
@@ -268,7 +268,7 @@
       "x": 0.62,
       "y": -0.59,
       "name": "Boia Norte",
-      "clue": "“Se alguém ouvir, anote o rumo do vento. A bússola está girando, mas sentimos cheiro de casca de laranja.”",
+      "clue": "“Se alguém ouvir, anote o rumo do vento. A bússola está girando, mas sentimos cheiro de maçã madura.”",
       "id": "signal1"
     },
     {

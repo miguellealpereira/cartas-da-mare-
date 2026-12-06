@@ -10,7 +10,21 @@ const VOYAGE = preload("res://voyage.gd")
 const COASTAL_MODELS = preload("res://coastal_models.gd")
 const MARINE_MODELS = preload("res://marine_models.gd")
 const LANDSCAPE = preload("res://landscape.gd")
-const SHIPWRIGHT = preload("res://shipwright.gd")
+const MODELS = preload("res://imported_models.gd")
+const TRAWLER_MODEL = preload("res://art/models/trawler.glb")
+const LIGHTHOUSE_MODEL = preload("res://art/models/lighthouse.glb")
+const JETTY_MODEL = preload("res://art/models/jetty.glb")
+const BOATHOUSE_MODEL = preload("res://art/models/boathouse.glb")
+const BOULDER_MODEL = preload("res://art/models/boulder.glb")
+const CLIFF_MODEL = preload("res://art/models/cliff.glb")
+const LOGS_MODEL = preload("res://art/models/logs.glb")
+const CRATE_MODEL = preload("res://art/models/crate.glb")
+const BUOY_MODEL = preload("res://art/models/buoy.glb")
+const COURIER_MODEL = preload("res://art/models/courier.glb")
+const BELL_MODEL = preload("res://art/models/bell.glb")
+const OVEN_MODEL = preload("res://art/models/oven.glb")
+const LANTERN_MODEL = preload("res://art/models/lantern.glb")
+const RADIO_MODEL = preload("res://art/models/radio.glb")
 const SEA_RAIN = preload("res://sea_rain.gd")
 const WORLD = Vector2(410, 485)
 const DEPARTURE_PORT := 4
@@ -41,7 +55,6 @@ var sky_material: ShaderMaterial
 var sea_material: ShaderMaterial
 var water_geometry: MeshInstance3D
 var mobile_profile := OS.has_feature("mobile") or OS.get_cmdline_user_args().has("--mobile-profile")
-var tree_meshes: Dictionary = {}
 var last_sky := Vector3(-1, -1, -1)
 var last_sun := Vector3.ZERO
 var sky_update_at := 0.0
@@ -72,6 +85,7 @@ var courier: Node3D
 var mooring: MeshInstance3D
 var voyage: Node3D
 var beacon: MeshInstance3D
+var beacon_unlit: Material
 var beam: SpotLight3D
 var bow_lamp: SpotLight3D
 var hud: CanvasLayer
@@ -175,15 +189,7 @@ func build_courier() -> void:
 	courier.position = at(ports[DEPARTURE_PORT]) + Vector3(0,0.88,-1.10)
 	courier.rotation.y = 0.73
 	add_child(courier)
-	for x in [-0.16,0.16]:
-		block(courier, Vector3(x,0.30,0), Vector3(0.22,0.60,0.22), "#504039")
-		block(courier, Vector3(x,0.087,0.06), Vector3(0.25,0.17,0.36), "#423731")
-	block(courier, Vector3(0,.86,0), Vector3(.52,.69,.35), "#9d6948")
-	block(courier, Vector3(-.31,.84,0), Vector3(.14,.58,.16), "#b17b56")
-	block(courier, Vector3(.31,.84,0), Vector3(.14,.58,.16), "#a67150")
-	cone(courier, Vector3(0,1.35,0), .20,.17,.26,"#d4a482",6)
-	cone(courier, Vector3(0,1.51,0), .28,.18,.13,"#615449",7)
-	block(courier, Vector3(-.20,.71,.22), Vector3(.25,.29,.12), "#664738")
+	MODELS.place(COURIER_MODEL, courier, Vector3(0, 0.82, 0), Vector3.ONE * 0.86)
 
 func build_mooring() -> void:
 	var rope := CylinderMesh.new()
@@ -201,7 +207,7 @@ func update_mooring() -> void:
 		return
 	var port := at(ports[LIGHTHOUSE_PORT if title_open else DEPARTURE_PORT])
 	var cleat := port + Vector3(1.25 if title_open else -1.25,1.15,0.18)
-	var tie := float_body.to_global(Vector3(2.19,0.43,0))
+	var tie := float_body.to_global(Vector3(2.25,0.55,0))
 	var line := cleat - tie
 	mooring.position = (cleat + tie) * 0.5
 	mooring.transform.basis = Basis(Quaternion(Vector3.UP,line.normalized())).scaled_local(Vector3(1,line.length(),1))
@@ -217,7 +223,7 @@ func build_title_beam() -> void:
 			geometry.set_uv(uv[i])
 			geometry.add_vertex(points[i])
 	title_beam = MeshInstance3D.new()
-	title_beam.position = at(ports[LIGHTHOUSE_PORT]) + Vector3(1,16.35,-11)
+	title_beam.position = beacon.global_position
 	title_beam.mesh = geometry.commit()
 	var light_material := ShaderMaterial.new()
 	light_material.shader = BEAM_SHADER
@@ -418,62 +424,49 @@ func build_port(port: Dictionary, index: int) -> void:
 	LANDSCAPE.coast(self,island,index,port.kind)
 	for i in 4:
 		var bearing := i * 1.39 + index * 0.74
-		COASTAL_MODELS.rock(self, island, Vector3(cos(bearing) * 11.4, 0.6, -10 + sin(bearing) * 6.6),
-			bearing, ["#514b43", "#675c4f", "#776856", "#574e42"][i])
+		var rock_position := Vector3(cos(bearing) * 11.4, -0.45, -10 + sin(bearing) * 6.6)
+		MODELS.place(BOULDER_MODEL, island, rock_position, Vector3(2.4, 2.8, 2.15), bearing)
+	for side in [-1.0, 1.0]:
+		MODELS.place(CLIFF_MODEL, island, Vector3(side * 8.15, -0.65, -4.1),
+			Vector3(0.32, 0.158, 0.44), side * 0.56)
 	for i in 5:
 		var x := sin((i + index) * 1.71) * (8.4 - i * 0.22)
 		var z := -10.6 - cos(i * 0.81 + index) * 4.8
 		var size := 0.74 + fmod(float(i + index) * 0.38, 0.46)
-		COASTAL_MODELS.tree(self, island, Vector3(x, 3.30, z),
+		COASTAL_MODELS.tree(island, Vector3(x, 3.30, z),
 			i * 7 + index * 13, port.kind == "orchard", size)
 	if port.kind == "lighthouse":
-		cone(island, Vector3(1, 9.2, -11), 1.9, 1.26, 11.8, "#ded0a4", 8)
-		cone(island, Vector3(1, 15.28, -11), 1.85, 1.72, 0.65, "#ab5e49", 8)
-		beacon = cone(island, Vector3(1, 16.35, -11), 1.35, 1.26, 1.7, "#46534c", 8)
-		cone(island, Vector3(1, 17.65, -11), 1.84, 0.0, 1.25, "#984a3e", 8)
+		var tower := MODELS.place(LIGHTHOUSE_MODEL, island, Vector3(2.84, 3.5, -10.7), Vector3.ONE * 0.51)
+		beacon = tower.find_child("lens_lens", true, false) as MeshInstance3D
+		beacon_unlit = beacon.material_override
 		beam = SpotLight3D.new()
-		beam.position = Vector3(1, 16.3, -11)
+		beam.position = island.to_local(beacon.global_position)
 		beam.light_color = Color("#ffd997")
 		beam.light_energy = 6
 		beam.spot_range = 122
 		beam.spot_angle = 15
 		island.add_child(beam)
-		house(island, Vector3(-4, 3.5, -8), 0.83, port.roof)
 	elif port.kind == "ceramics":
 		COASTAL_MODELS.timber_cottage(island, Vector3(-3.6, 3.5, -8.5), 1.05, 0.12)
-		cone(island,Vector3(4,4.45,-8),1.35,0.96,2.2,"#8c5040",10)
-		cone(island,Vector3(4,5.7,-8),0.42,0.35,1.26,"#574034",8)
-		block(island,Vector3(4,4.1,-6.92),Vector3(.65,.49,.12),"#dc8c55",1.0)
+		MODELS.place(OVEN_MODEL, island, Vector3(4, 3.46, -8), Vector3.ONE * 1.08)
 	elif port.kind == "bells":
 		COASTAL_MODELS.timber_cottage(island, Vector3(-4.4, 3.5, -10), 0.88, -0.11)
-		for x in [2.9,6.1]:
-			block(island,Vector3(x,6,-9),Vector3(.35,5.0,.35),"#6c5343")
-		block(island,Vector3(4.5,8.37,-9),Vector3(3.67,.28,.44),"#6c5343")
-		cone(island,Vector3(4.5,7.15,-9),1.0,.39,1.43,"#ac8c5a",12)
-		cone(island,Vector3(4.5,6.30,-9),1.07,1.0,.29,"#805238",12)
+		MODELS.place(BELL_MODEL, island, Vector3(4.5, 5.0, -9), Vector3.ONE * 1.5)
 	elif port.kind == "radio":
-		house(island, Vector3(-2, 3.5, -8), 1.0, port.roof)
-		block(island, Vector3(4.7, 8.5, -11), Vector3(0.26, 10.5, 0.26), "#836a5b")
-		block(island, Vector3(4.7, 12.5, -11), Vector3(5.4, 0.14, 0.14), "#c8b294")
-		block(island, Vector3(4.7, 13.83, -11), Vector3.ONE * 0.40, "#ef7958", 1.4)
+		MODELS.place(RADIO_MODEL, island, Vector3(2.4, 3.45, -10.4), Vector3.ONE * 0.72)
+		COASTAL_MODELS.timber_cottage(island, Vector3(-5.0, 3.5, -7.3), 0.79, 0.12)
+	elif port.kind == "workshop":
+		MODELS.place(BOATHOUSE_MODEL, island, Vector3(3.5, 2.65, -8.6), Vector3.ONE * 0.92)
+		COASTAL_MODELS.timber_cottage(island, Vector3(-4.1, 3.48, -9.2), 0.91, 0.18)
 	else:
-		house(island, Vector3(-3, 3.5, -8), 1.02, port.roof)
+		COASTAL_MODELS.timber_cottage(island, Vector3(-3.15, 3.5, -8.5), 0.94, 0.12)
 		if port.kind != "orchard":
-			COASTAL_MODELS.timber_cottage(island, Vector3(4.4, 3.5, -11), 0.88, -0.19)
-	if port.kind == "workshop":
-		block(island, Vector3(3.1, 2.1, -4.3), Vector3(3.6, 0.31, 4.3), "#927658")
-		for j in 4:
-			block(island, Vector3(3.1, 2.3, -5.6 + j * 0.86), Vector3(3.4, 0.20, 0.14), "#5c5443")
-	for j in 11:
-		block(island, Vector3(0, 0.75, -4.9 + j * 0.54), Vector3(2.75, 0.2, 0.51), "#a5845c")
-	for x in [-1.25, 1.25]:
-		for z in [-0.5, -3.0]:
-			block(island, Vector3(x, 0.35, z), Vector3(0.20, 1.8, 0.23), "#563f32")
-		block(island, Vector3(x, 1.5, 0.20), Vector3(0.18, 1.6, 0.18), "#684d38")
-		block(island, Vector3(x, 2.48, 0.20), Vector3.ONE * 0.37, "#ffd189", 1.1)
-
-func house(parent: Node3D, base: Vector3, scale_factor: float, roof: String) -> void:
-	COASTAL_MODELS.weatherboard(self, parent, base, scale_factor, roof)
+			MODELS.place(BOATHOUSE_MODEL, island, Vector3(4.7, 3.0, -12.1), Vector3.ONE * 0.79, -0.19)
+	MODELS.place(JETTY_MODEL, island, Vector3(0, -0.03, 0.6), Vector3(1.45, 0.80, 0.68))
+	for side in [-1.0, 1.0]:
+		var lantern_position := Vector3(side * 1.15, 1.30, 0.2)
+		block(island, lantern_position - Vector3.UP * 0.29, Vector3(0.19, 0.58, 0.19), "#684d38")
+		MODELS.place(LANTERN_MODEL, island, lantern_position - Vector3.UP * 0.01, Vector3.ONE * 1.25)
 
 func build_boat() -> void:
 	boat = Node3D.new()
@@ -481,9 +474,9 @@ func build_boat() -> void:
 	add_child(boat)
 	float_body = Node3D.new()
 	boat.add_child(float_body)
-	SHIPWRIGHT.build(self,float_body)
+	MODELS.place(TRAWLER_MODEL, float_body, Vector3(-0.15, -0.04, 0), Vector3(0.205, 0.19, 0.16), PI / 2.0)
 	bow_lamp = SpotLight3D.new()
-	bow_lamp.position = Vector3(1.53, 0.71, 0)
+	bow_lamp.position = Vector3(1.37, 1.10, 0)
 	bow_lamp.rotation_degrees.y = -90
 	bow_lamp.light_color = Color("#ffce82")
 	bow_lamp.light_energy = 2.0
@@ -498,18 +491,13 @@ func build_pickups() -> void:
 		add_child(holder)
 		inventory_nodes[item.id] = holder
 		if item.id.begins_with("wood"):
-			block(holder, Vector3(0, 0.1, 0), Vector3(1.32, 0.75, 0.82), "#a98257")
-			for x in [-0.45,0.45]:
-				block(holder, Vector3(x, 0.47, 0), Vector3(0.14, 0.13, 0.85), "#594b3e")
+			MODELS.place(LOGS_MODEL, holder, Vector3(0, 0.14, 0), Vector3(0.26, 0.44, 0.40), 0.35)
 		elif item.id.begins_with("badalo"):
-			block(holder,Vector3(0,.26,0),Vector3(.91,.41,.64),"#92765b")
-			cone(holder,Vector3(0,.71,0),.24,.12,.57,"#dfaa62",8,.41)
-			block(holder,Vector3(0,1.08,0),Vector3(.12,.16,.11),"#e3b874",.51)
+			MODELS.place(CRATE_MODEL, holder, Vector3(0, 0.06, 0), Vector3(1.38, 0.67, 1.0))
+			MODELS.place(BELL_MODEL, holder, Vector3(0, 0.66, 0), Vector3.ONE * 0.29, 0.56)
 			holder.hide()
 		else:
-			cone(holder, Vector3(0, 0.34, 0), 0.62, 0.29, 0.96, "#bd6a54", 6)
-			block(holder, Vector3(0, 1.02, 0), Vector3(0.09, 0.54, 0.09), "#756b57")
-			block(holder, Vector3(0, 1.43, 0), Vector3.ONE * 0.32, "#ffc476", 1.4)
+			MODELS.place(BUOY_MODEL, holder, Vector3(0, 0.64, 0), Vector3.ONE * 0.82)
 
 func build_wildlife() -> void:
 	for creature in data.wildlife:
@@ -521,7 +509,7 @@ func build_wildlife() -> void:
 
 func update_lamps() -> void:
 	var lit: bool = title_open or state.chapter >= 4 and not (film.get("port", -1) == 3 and film.get("line", 0) == 0)
-	beacon.material_override = material("#ffd079", 0.2, 2.0) if lit else material("#46534c")
+	beacon.material_override = material("#ffd079", 0.2, 2.0) if lit else beacon_unlit
 	beam.visible = lit
 	bow_lamp.visible = state.installed.has("lamp")
 

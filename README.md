@@ -2,7 +2,7 @@
 
 Jogo 3D de navegação e entregas feito no Godot.
 
-[Baixar APK para Android](./Cartas-da-Mare-Godot-Android-3.1.0.apk?raw=true)
+[Baixar APK para Android](./Cartas-da-Mare-Godot-Android-3.2.0.apk?raw=true)
 
 Requer Android 7 ou superior e um aparelho ARM64. Abra o APK em **Arquivos → Downloads** para instalar. O jogo roda offline.
 
