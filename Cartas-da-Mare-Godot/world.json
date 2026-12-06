@@ -7,7 +7,21 @@
       "roof": "#ad5d49",
       "title": "A carta dentro do casaco",
       "text": "Dona Iara costura o rasgo da sua bolsa de correio enquanto lê o envelope. Reconhece a letra de Lídia, a faroleira.\n\n“Ela deixou esta carta no meu casaco na última vez que a vi. Pediu que eu levasse uma lente ao Estaleiro das Conchas. Achei que fosse um conserto qualquer.”\n\nIara embrulha a lente num pano de prato e escreve o endereço. “Diga ao Bento que pode reclamar do atraso quando eu o vir.”",
-      "kind": "home"
+      "kind": "home",
+      "people": [
+        {
+          "id": "iara",
+          "name": "Dona Iara",
+          "role": "Costureira",
+          "line": "“A maré devolve coisas que a gente nem lembrava de ter perdido.”"
+        },
+        {
+          "id": "rui",
+          "name": "Rui",
+          "role": "Barqueiro",
+          "line": "“As gaivotas sabem onde o mar vai ficar manso. Dá para aprender muito vendo como elas viram.”"
+        }
+      ]
     },
     {
       "name": "Estaleiro das Conchas",
@@ -16,7 +30,21 @@
       "roof": "#90794d",
       "title": "O som do vidro",
       "text": "Bento ergue a lente contra a janela. Três pequenas bolhas formam uma linha perto da borda.\n\n“Minha mãe fazia essas bolhas de propósito. Quando a luz passava, dava para contar três piscadas. Era o jeito dela dizer que tinha chegado bem.”\n\nEle embrulha a lente novamente. Faz anos que não fala com Lídia, sua irmã. No verso do seu recibo, escreve: “Posso passar para o café?” A dona da Casa das Lanternas saberá onde encontrá-la.",
-      "kind": "workshop"
+      "kind": "workshop",
+      "people": [
+        {
+          "id": "bento",
+          "name": "Bento",
+          "role": "Mestre do estaleiro",
+          "line": "“Sobe a maré, desce a maré. A madeira ainda encontra jeito de ranger diferente cada vez.”"
+        },
+        {
+          "id": "dalva",
+          "name": "Dalva",
+          "role": "Mecânica",
+          "line": "“Se o casco reclamar numa curva, escute. Quase sempre ele está ensinando alguma coisa.”"
+        }
+      ]
     },
     {
       "name": "Casa das Lanternas",
@@ -25,7 +53,21 @@
       "roof": "#bc784c",
       "title": "Uma janela acesa",
       "text": "Lídia abre a porta de avental, com farinha até os cotovelos. Lê o recado do irmão duas vezes.\n\n“Eu mesma apaguei o farol. Comecei a esquecer coisas no escuro da escada. Tive vergonha de pedir ajuda e achei que o Bento ainda estivesse zangado.”\n\nEla guarda o bilhete no bolso. “Leve a lente até o alto. Vou chamar o Bento pelo rádio. Se eu subir devagar e ele carregar o óleo, a gente consegue.”",
-      "kind": "lantern"
+      "kind": "lantern",
+      "people": [
+        {
+          "id": "lidia",
+          "name": "Lídia",
+          "role": "Faroleira",
+          "line": "“O bom das lanternas pequenas é que dá para acendê-las sem precisar subir escada nenhuma.”"
+        },
+        {
+          "id": "teo",
+          "name": "Teo",
+          "role": "Aprendiz",
+          "line": "“Minha primeira lanterna ficou torta. Ela continua sendo a que dá mais luz.”"
+        }
+      ]
     },
     {
       "name": "Farol do Vidro",
@@ -34,28 +76,126 @@
       "roof": "#9b5548",
       "title": "Três piscadas",
       "text": "Bento chega com a lata de óleo e dois copos de café. Você segura a lanterna enquanto os irmãos encaixam a lente no suporte. Na primeira volta, a chama quase se apaga. Lídia ajeita o pavio e pede que vocês olhem pela janela.\n\nLá embaixo, três faixas de luz atravessam a água. Do Porto da Linha, Iara responde com três acenos de lampião.\n\nBento esvazia o segundo copo. “Amanhã posso subir outra vez.” Lídia deixa a chave no parapeito, entre os dois.",
-      "kind": "lighthouse"
+      "kind": "lighthouse",
+      "people": [
+        {
+          "id": "lidia",
+          "name": "Lídia",
+          "role": "Faroleira",
+          "line": "“Do alto, o caminho parece reto. Só quem está no barco sabe das curvas.”"
+        },
+        {
+          "id": "bento",
+          "name": "Bento",
+          "role": "Mestre do estaleiro",
+          "line": "“Um farol dá menos trabalho quando duas pessoas lembram de trazer café.”"
+        }
+      ]
     },
     {
       "name": "Doca da Agulha",
       "x": -0.31,
       "y": 0.41,
       "roof": "#567970",
-      "kind": "workshop"
+      "kind": "workshop",
+      "people": [
+        {
+          "id": "dalva",
+          "name": "Dalva",
+          "role": "Mecânica",
+          "line": "“Tem espaço aqui no galpão. Encoste o barco e me conte como ele está se sentindo.”"
+        },
+        {
+          "id": "rui",
+          "name": "Rui",
+          "role": "Barqueiro",
+          "line": "“Se sair antes do sol, procure o reflexo das lanternas na água. Ele indica onde termina o cais.”"
+        }
+      ]
     },
     {
       "name": "Ilha do Pomar",
       "x": 1.34,
       "y": 0.29,
       "roof": "#aa7147",
-      "kind": "orchard"
+      "kind": "orchard",
+      "people": [
+        {
+          "id": "amalia",
+          "name": "Amália",
+          "role": "Cuidadora do pomar",
+          "line": "“O vento daqui deixa as laranjas menores. Na minha opinião, também as deixa mais doces.”"
+        },
+        {
+          "id": "teo",
+          "name": "Teo",
+          "role": "Aprendiz",
+          "line": "“Amália me ensinou que uma muda sofre mais com pressa do que com chuva.”"
+        }
+      ]
     },
     {
       "name": "Estação do Sal",
       "x": 0.54,
       "y": -0.35,
       "roof": "#a87569",
-      "kind": "radio"
+      "kind": "radio",
+      "people": [
+        {
+          "id": "celina",
+          "name": "Celina",
+          "role": "Operadora de rádio",
+          "line": "“Tem noites em que consigo ouvir as colheres batendo nas xícaras do outro lado da baía.”"
+        },
+        {
+          "id": "nilo",
+          "name": "Nilo",
+          "role": "Sineiro",
+          "line": "“Os sinais do rádio somem. O bronze dá para ouvir mesmo com os olhos fechados.”"
+        }
+      ]
+    },
+    {
+      "name": "Ilha da Cerâmica",
+      "x": -0.43,
+      "y": -0.36,
+      "roof": "#a6634c",
+      "kind": "ceramics",
+      "people": [
+        {
+          "id": "mara",
+          "name": "Mara",
+          "role": "Ceramista",
+          "line": "“O barro desta ilha fica escuro antes da chuva. É por isso que tenho tanta caneca diferente.”"
+        },
+        {
+          "id": "rui",
+          "name": "Rui",
+          "role": "Barqueiro",
+          "line": "“Levo as xícaras da Mara embrulhadas em vela velha. Ainda não perdi uma.”"
+        }
+      ]
+    },
+    {
+      "name": "Ponta dos Sinos",
+      "x": 1.33,
+      "y": -0.43,
+      "roof": "#58767a",
+      "kind": "bells",
+      "people": [
+        {
+          "id": "nilo",
+          "name": "Nilo",
+          "role": "Sineiro",
+          "line": "“Um sino afinado faz a neblina parecer menos grande.”"
+        },
+        {
+          "id": "sol",
+          "name": "Sol",
+          "role": "Vigia do baixio",
+          "line": "“Vi uma raia por aqui quando o mar estava tão liso que dava para desenhar nele.”"
+        }
+      ]
     }
   ],
   "supplies": [
@@ -226,5 +366,19 @@
       "Seu barco está amarrado ao cais. Quando quiser, embarque e siga para o Porto da Linha."
     ],
     "subject": null
-  }
+  },
+  "relics": [
+    {
+      "id": "badalo_oeste",
+      "name": "Badalo de bronze",
+      "x": 1.13,
+      "y": -0.35
+    },
+    {
+      "id": "badalo_leste",
+      "name": "Badalo de bronze",
+      "x": 1.43,
+      "y": -0.52
+    }
+  ]
 }

@@ -4,6 +4,7 @@ render_mode diffuse_burley;
 uniform vec4 finish : source_color;
 uniform float grain = 0.0;
 uniform float glow = 0.0;
+uniform bool use_vertex_tint = false;
 varying vec3 local_point;
 
 void vertex() {
@@ -16,7 +17,8 @@ void fragment() {
 	float pixel_span = length(fwidth(local_point));
 	float fleck_gain = 1.0 - smoothstep(0.012, 0.052, pixel_span);
 	float seam_gain = 1.0 - smoothstep(0.021, 0.12, pixel_span);
-	ALBEDO = finish.rgb * (1.0 + grain * ((flecks - 0.5) * 0.28 * fleck_gain - seams * 0.2 * seam_gain));
+	vec3 tint = use_vertex_tint ? COLOR.rgb : finish.rgb;
+	ALBEDO = tint * (1.0 + grain * ((flecks - 0.5) * 0.28 * fleck_gain - seams * 0.2 * seam_gain));
 	ROUGHNESS = 0.87;
 	EMISSION = finish.rgb * glow;
 }

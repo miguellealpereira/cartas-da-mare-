@@ -7,6 +7,8 @@ const SKY = preload("res://sky.gdshader")
 const BEAM_SHADER = preload("res://lighthouse_beam.gdshader")
 const HUD = preload("res://hud.gd")
 const VOYAGE = preload("res://voyage.gd")
+const LANDSCAPE = preload("res://landscape.gd")
+const SHIPWRIGHT = preload("res://shipwright.gd")
 const SEA_RAIN = preload("res://sea_rain.gd")
 const WORLD = Vector2(410, 485)
 const DEPARTURE_PORT := 4
@@ -21,7 +23,8 @@ var ports: Array
 var state := {
 	"chapter": 0, "clock": 15.7, "wood": 0, "collected": [], "installed": [],
 	"orchard": 0, "legend": 0, "heard": [], "sighted": {}, "target": "mail", "intro": false,
-	"weather": 0.0, "storm_target": 0.0, "weather_timer": 0.0, "front_bearing": null, "panorama": false, "boarded": false
+	"weather": 0.0, "storm_target": 0.0, "weather_timer": 0.0, "front_bearing": null, "panorama": false, "boarded": false,
+	"sighting_places": {}, "ceramics": 0, "bells": 0, "found_relics": []
 }
 var inventory_nodes: Dictionary
 var animal_nodes: Dictionary
@@ -190,7 +193,7 @@ func update_mooring() -> void:
 		return
 	var port := at(ports[LIGHTHOUSE_PORT if title_open else DEPARTURE_PORT])
 	var cleat := port + Vector3(1.25 if title_open else -1.25,1.15,0.18)
-	var tie := float_body.to_global(Vector3(1.56,0.26,0))
+	var tie := float_body.to_global(Vector3(2.19,0.43,0))
 	var line := cleat - tie
 	mooring.position = (cleat + tie) * 0.5
 	mooring.transform.basis = Basis(Quaternion(Vector3.UP,line.normalized())).scaled_local(Vector3(1,line.length(),1))
@@ -355,15 +358,12 @@ func build_port(port: Dictionary, index: int) -> void:
 	var island := Node3D.new()
 	island.position = at(port)
 	add_child(island)
-	var ground := cone(island, Vector3(0, 1, -10), 13.8, 11.7, 4.5, "#625c4d", 9)
-	ground.scale.z = 0.71
+	LANDSCAPE.coast(self,island,index,port.kind)
 	for i in 4:
 		var bearing := i * 1.39 + index * 0.74
 		var boulder := cone(island, Vector3(cos(bearing)*11.4, 0.6, -10 + sin(bearing)*6.6),
 			2.18, 1.06, 3.4, ["#514b43", "#675c4f", "#776856", "#574e42"][i], 5)
 		boulder.rotation = Vector3(0.09 + i * 0.08, bearing, -0.13)
-	var grass := cone(island, Vector3(0, 3.32, -10), 11.7, 10.2, 0.38, "#596a4d", 9)
-	grass.scale.z = 0.71
 	for i in 5:
 		var x := sin((i + index) * 1.71) * (8.4 - i * 0.22)
 		var z := -10.6 - cos(i * 0.81 + index) * 4.8
@@ -390,6 +390,18 @@ func build_port(port: Dictionary, index: int) -> void:
 		beam.spot_angle = 15
 		island.add_child(beam)
 		house(island, Vector3(-4, 3.5, -8), 0.83, port.roof)
+	elif port.kind == "ceramics":
+		house(island,Vector3(-3,3.5,-8),1.05,port.roof)
+		cone(island,Vector3(4,4.45,-8),1.35,0.96,2.2,"#8c5040",10)
+		cone(island,Vector3(4,5.7,-8),0.42,0.35,1.26,"#574034",8)
+		block(island,Vector3(4,4.1,-6.92),Vector3(.65,.49,.12),"#dc8c55",1.0)
+	elif port.kind == "bells":
+		house(island,Vector3(-4,3.5,-10),0.83,port.roof)
+		for x in [2.9,6.1]:
+			block(island,Vector3(x,6,-9),Vector3(.35,5.0,.35),"#6c5343")
+		block(island,Vector3(4.5,8.37,-9),Vector3(3.67,.28,.44),"#6c5343")
+		cone(island,Vector3(4.5,7.15,-9),1.0,.39,1.43,"#ac8c5a",12)
+		cone(island,Vector3(4.5,6.30,-9),1.07,1.0,.29,"#805238",12)
 	elif port.kind == "radio":
 		house(island, Vector3(-2, 3.5, -8), 1.0, port.roof)
 		block(island, Vector3(4.7, 8.5, -11), Vector3(0.26, 10.5, 0.26), "#836a5b")
@@ -434,24 +446,7 @@ func build_boat() -> void:
 	add_child(boat)
 	float_body = Node3D.new()
 	boat.add_child(float_body)
-	var points: Array[Vector3] = [
-		Vector3(-1.7, 0.1, -0.69), Vector3(0.7, 0.1, -0.84), Vector3(2.15, 0.3, 0),
-		Vector3(0.7, 0.1, 0.84), Vector3(-1.7, 0.1, 0.69),
-		Vector3(-1.48, -0.48, -0.51), Vector3(0.8, -0.40, -0.56),
-		Vector3(1.77, -0.26, 0), Vector3(0.8, -0.40, 0.56), Vector3(-1.48, -0.48, 0.51)]
-	var sides := PackedInt32Array()
-	for i in 5:
-		var j := (i + 1) % 5
-		sides.append_array(PackedInt32Array([i, j+5, j, i, i+5, j+5]))
-	facets(float_body, points, sides, "#ad6551")
-	facets(float_body, points, PackedInt32Array([0,1,2,0,2,3,0,3,4]), "#9d8667")
-	block(float_body, Vector3(-0.57, 0.65, 0), Vector3(1.29, 1.10, 1.26), "#e1c59b")
-	block(float_body, Vector3(-0.58, 1.23, 0), Vector3(1.49, 0.17, 1.44), "#46736a")
-	for side in [-1.0, 1.0]:
-		block(float_body, Vector3(-0.26, 0.77, 0.638 * side), Vector3(0.47, 0.43, 0.022), "#ffc980", 0.9)
-	block(float_body, Vector3(-1.226, 0.76, 0), Vector3(0.024, 0.38, 0.77), "#ffcf86", 0.9)
-	block(float_body, Vector3(-0.99, 1.55, 0.39), Vector3(0.16, 0.59, 0.18), "#493e37")
-	block(float_body, Vector3(0.69, 0.30, -0.26), Vector3(0.52, 0.35, 0.46), "#987151")
+	SHIPWRIGHT.build(self,float_body)
 	bow_lamp = SpotLight3D.new()
 	bow_lamp.position = Vector3(1.53, 0.71, 0)
 	bow_lamp.rotation_degrees.y = -90
@@ -462,7 +457,7 @@ func build_boat() -> void:
 	float_body.add_child(bow_lamp)
 
 func build_pickups() -> void:
-	for item in data.supplies + data.signals:
+	for item in data.supplies + data.signals + data.relics:
 		var holder := Node3D.new()
 		holder.position = at(item)
 		add_child(holder)
@@ -471,6 +466,11 @@ func build_pickups() -> void:
 			block(holder, Vector3(0, 0.1, 0), Vector3(1.32, 0.75, 0.82), "#a98257")
 			for x in [-0.45,0.45]:
 				block(holder, Vector3(x, 0.47, 0), Vector3(0.14, 0.13, 0.85), "#594b3e")
+		elif item.id.begins_with("badalo"):
+			block(holder,Vector3(0,.26,0),Vector3(.91,.41,.64),"#92765b")
+			cone(holder,Vector3(0,.71,0),.24,.12,.57,"#dfaa62",8,.41)
+			block(holder,Vector3(0,1.08,0),Vector3(.12,.16,.11),"#e3b874",.51)
+			holder.hide()
 		else:
 			cone(holder, Vector3(0, 0.34, 0), 0.62, 0.29, 0.96, "#bd6a54", 6)
 			block(holder, Vector3(0, 1.02, 0), Vector3(0.09, 0.54, 0.09), "#756b57")
@@ -864,6 +864,11 @@ func handle_pickups() -> void:
 		holder.visible = state.legend == 1 and not state.heard.has(transmission.id)
 		holder.position.y = wave(holder.position)
 
+	for relic in data.relics:
+		var holder: Node3D = inventory_nodes[relic.id]
+		holder.visible = state.bells == 1 and not state.found_relics.has(relic.id)
+		holder.position.y = wave(holder.position)
+
 func update_wildlife(delta: float, paused: bool) -> void:
 	for creature in data.wildlife:
 		var animal: Node3D = animal_nodes[creature.id]
@@ -889,6 +894,7 @@ func update_wildlife(delta: float, paused: bool) -> void:
 		wildlife_dwell[creature.id] = wildlife_dwell.get(creature.id, 0.0) + delta
 		if wildlife_dwell[creature.id] >= 0.75:
 			state.sighted[creature.id] = state.clock
+			state.sighting_places[creature.id] = [animal.position.x,animal.position.z]
 			if state.target == creature.id:
 				state.target = "mail"
 			hud.notice("Avistamento registrado · " + creature.name)
@@ -900,7 +906,7 @@ func waypoint() -> Dictionary:
 		return ports[state.chapter] if state.chapter < 4 else {}
 	if target.begins_with("port"):
 		return ports[int(target.trim_prefix("port"))]
-	for item in data.supplies + data.signals + data.wildlife:
+	for item in data.supplies + data.signals + data.wildlife + data.relics:
 		if item.id == target:
 			return item
 	return {}
@@ -910,8 +916,10 @@ func nearby() -> Dictionary:
 		return {}
 	if not state.boarded:
 		return {"label":"Embarcar","boarding":true}
-	if state.chapter < 4 and sea_dist(ports[state.chapter]) < 6.1:
-		return {"label":"Entregar carta","port":state.chapter,"story":true}
+	if state.bells == 1:
+		for relic in data.relics:
+			if not state.found_relics.has(relic.id) and sea_dist(relic) < 6.0:
+				return {"label":"Recolher badalo","relic":relic}
 	if state.legend == 1:
 		for transmission in data.signals:
 			if not state.heard.has(transmission.id) and sea_dist(transmission) < 6.0:
@@ -933,11 +941,14 @@ func interact() -> void:
 		hud.notice("Carta para Iara · Porto da Linha")
 		hud.refresh()
 		save_game()
-	elif action.get("story", false):
-		var index: int = action.port
-		state.chapter += 1
+	elif action.has("relic"):
+		var relic: Dictionary = action.relic
+		state.found_relics.append(relic.id)
+		inventory_nodes[relic.id].hide()
+		state.target = bell_destination()
+		hud.notice("Badalo de bronze recolhido · %d/2" % state.found_relics.size())
+		hud.refresh()
 		save_game()
-		start_film(ports[index].title, data.storyScenes[index], index, "CARTA %d DE 4" % state.chapter)
 	elif action.has("transmission"):
 		var transmission: Dictionary = action.transmission
 		state.heard.append(transmission.id)
@@ -950,6 +961,20 @@ func interact() -> void:
 		save_game()
 	else:
 		hud.open_port(action.port)
+
+func deliver_letter(index: int) -> void:
+	if index != state.chapter or index >= 4 or sea_dist(ports[index]) >= 6.1:
+		return
+	hud.close_modal()
+	state.chapter += 1
+	save_game()
+	start_film(ports[index].title,data.storyScenes[index],index,"CARTA %d DE 4" % state.chapter)
+
+func bell_destination() -> String:
+	for relic in data.relics:
+		if not state.found_relics.has(relic.id):
+			return relic.id
+	return "port8"
 
 func start_film(title: String, lines: Array, port: int, label: String) -> void:
 	speed = 0.0

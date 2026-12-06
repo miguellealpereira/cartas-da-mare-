@@ -5,6 +5,7 @@ const GOLD = Color("#e9c48d")
 const CREAM = Color("#f8e4bd")
 const PAPER = Color("#ecdfbf")
 const BROWN = Color("#44352a")
+const CHART = preload("res://chart.gd")
 const MENU = ["Missões", "Fauna", "Rotas", "Porão"]
 
 var game: Node3D
@@ -22,7 +23,6 @@ var title_menu: VBoxContainer
 var play_button: Button
 var film_content: VBoxContainer
 var clock_label: Label
-var title_label: Label
 var route_label: Label
 var notice_label: Label
 var dock_button: Button
@@ -45,23 +45,23 @@ func _ready() -> void:
 	layout.add_child(navigation)
 	navigation.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
-	var header := PanelContainer.new()
-	header.add_theme_stylebox_override("panel", style(INK, 0, 14))
-	navigation.add_child(header)
-	place(header, 0, 0, 1, 0, 0, 0, 0, 72)
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 18)
-	header.add_child(row)
-	title_label = label("Cartas da Maré", 27, CREAM)
-	row.add_child(title_label)
-	route_label = label("", 18, GOLD)
+	var tools := HBoxContainer.new()
+	tools.add_theme_constant_override("separation",9)
+	navigation.add_child(tools)
+	place(tools,1,0,1,0,-196,17,-18,72)
+	view_button = icon_action(tools,preload("res://art/icon-camera.svg"),"Câmera panorâmica",game.toggle_panorama)
+	icon_action(tools,preload("res://art/icon-diary.svg"),"Diário de bordo",open_journal)
+	icon_action(tools,preload("res://art/icon-chart.svg"),"Carta náutica",open_chart)
+
+	route_label = label("",18,GOLD)
 	route_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	route_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row.add_child(route_label)
-	clock_label = label("", 16, CREAM)
-	row.add_child(clock_label)
-	view_button = action(row, "Panorama", game.toggle_panorama)
-	action(row, "Diário", open_journal)
+	shaded_label(route_label)
+	navigation.add_child(route_label)
+	place(route_label,0.50,0,0.50,0,-233,20,233,48)
+	clock_label = label("",16,CREAM)
+	shaded_label(clock_label)
+	navigation.add_child(clock_label)
+	place(clock_label,0,0,0,0,22,20,210,79)
 
 	wheel = Panel.new()
 	wheel.add_theme_stylebox_override("panel", style(Color("#234143e8"), 90, 0, GOLD))
@@ -183,6 +183,23 @@ func action(parent: Control, text: String, callback: Callable) -> Button:
 	parent.add_child(button)
 	return button
 
+func shaded_label(node: Label) -> void:
+	node.add_theme_color_override("font_shadow_color",Color("#09191bee"))
+	node.add_theme_constant_override("shadow_offset_x",1)
+	node.add_theme_constant_override("shadow_offset_y",2)
+	node.add_theme_constant_override("shadow_outline_size",6)
+
+func icon_action(parent: Control, icon: Texture2D, description: String, callback: Callable) -> Button:
+	var button := action(parent,"",callback)
+	button.icon = icon
+	button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	button.tooltip_text = description
+	button.custom_minimum_size = Vector2(53,53)
+	button.add_theme_stylebox_override("normal",style(Color("#12282bd5"),24,8,Color("#caab797f")))
+	button.add_theme_stylebox_override("hover",style(Color("#25404aee"),24,8,GOLD))
+	button.add_theme_stylebox_override("pressed",style(Color("#35575ce9"),24,8,GOLD))
+	return button
+
 func clear_children(parent: Node) -> void:
 	for node in parent.get_children():
 		parent.remove_child(node)
@@ -199,7 +216,7 @@ func refresh() -> void:
 		var index := posmod(roundi(rotation / (PI / 4.0)), 8)
 		suffix = "%s  %s · %d m" % [pointers[index], goal.name, roundi(target.length())]
 	route_label.text = suffix
-	view_button.text = "Vista próxima" if game.state.panorama else "Panorama"
+	view_button.tooltip_text = "Vista próxima" if game.state.panorama else "Câmera panorâmica"
 	var hour := floori(game.state.clock)
 	var phase := "Noite" if hour < 6 or hour >= 20 else ("Entardecer" if hour >= 17 else "Dia")
 	clock_label.text = "%s  %02d:%02d" % [phase, hour, floori(fmod(game.state.clock,1.0)*4)*15]
@@ -235,8 +252,12 @@ func stop_controls() -> void:
 	orbit_touch = -1
 	looking = false
 
-func open_panel(kicker: String, title: String) -> void:
+func open_panel(kicker: String, title: String, wide: bool = false) -> void:
 	stop_controls()
+	if wide:
+		place(card,0.045,0.055,0.955,0.945,0,0,0,0)
+	else:
+		place(card,0.18,0.07,0.82,0.93,0,0,0,0)
 	clear_children(content)
 	card.add_theme_stylebox_override("panel", style(PAPER, 12, 22, Color("#a47c55")))
 	book_backdrop.show()
@@ -283,6 +304,14 @@ func close_film() -> void:
 	film_card.hide()
 	navigation.show()
 
+func open_chart() -> void:
+	open_panel("ARQUIPÉLAGO DO VIDRO","Carta náutica",true)
+	var chart: Control = CHART.new()
+	chart.game = game
+	chart.custom_minimum_size.y = 342
+	content.add_child(chart)
+	paragraph(content,"Toque em uma ilha para marcar o rumo. As estrelas azuis indicam avistamentos.")
+
 func open_journal() -> void:
 	open_panel("CADERNO DE NAVEGAÇÃO","Diário de bordo")
 	var tabs := HBoxContainer.new()
@@ -309,6 +338,14 @@ func open_journal() -> void:
 							next = transmission.id
 							break
 				action(content,"Marcar etapa da investigação",game.mark.bind(next))
+			var ceramics: int = game.state.ceramics
+			section("Barro de tempestade",["Converse com Mara na Ilha da Cerâmica.","Leve o barômetro de barro até Celina, na Estação do Sal.","Celina colocou o barômetro na janela da estação."][ceramics])
+			if ceramics < 2:
+				action(content,"Marcar caminho do barômetro",game.mark.bind("port7" if ceramics==0 else "port6"))
+			var bells: int = game.state.bells
+			section("O som que volta",["Converse com Nilo na Ponta dos Sinos.","Badalos recuperados: %d/2. Volte a Nilo com os dois." % game.state.found_relics.size(),"Os sinos voltaram a tocar na ponta."][bells])
+			if bells<2:
+				action(content,"Marcar etapa dos sinos",game.mark.bind("port8" if bells==0 else game.bell_destination()))
 			for i in range(int(game.state.chapter)):
 				section(game.ports[i].title,game.ports[i].text)
 			for transmission in game.data.signals:
@@ -338,6 +375,10 @@ func open_journal() -> void:
 					section(upgrade.name,upgrade.text)
 			if game.state.orchard == 1:
 				section("Carga de missão","Uma muda de laranjeira.")
+			if game.state.ceramics == 1:
+				section("Carga de missão","Um barômetro de barro.")
+			if game.state.bells == 1 and not game.state.found_relics.is_empty():
+				section("Carga de missão","%d/2 badalos de bronze." % game.state.found_relics.size())
 			var closest: Dictionary = {}
 			for item in game.data.supplies:
 				if not game.state.collected.has(item.id) and (closest.is_empty() or game.sea_dist(item)<game.sea_dist(closest)):
@@ -360,43 +401,101 @@ func change_species(direction: int) -> void:
 func open_port(index: int) -> void:
 	var site: Dictionary = game.ports[index]
 	open_panel("CAIS",site.name)
+	paragraph(content,"Com quem você quer conversar?")
+	for i in site.people.size():
+		var npc: Dictionary = site.people[i]
+		action(content,npc.name+" · "+npc.role,talk_to.bind(index,i))
+	action(content,"Descansar até amanhecer",game.rest)
+
+func talk_to(index: int, person: int) -> void:
+	var site: Dictionary = game.ports[index]
+	var npc: Dictionary = site.people[person]
+	open_panel(site.name,npc.name)
+	var frame := HBoxContainer.new()
+	frame.add_theme_constant_override("separation",18)
+	content.add_child(frame)
+	var portrait := TextureRect.new()
+	portrait.texture = load("res://art/%s.svg"%npc.id)
+	portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	portrait.custom_minimum_size = Vector2(186,229)
+	portrait.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	portrait.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	frame.add_child(portrait)
+	var dialogue := VBoxContainer.new()
+	dialogue.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	dialogue.add_theme_constant_override("separation",9)
+	frame.add_child(dialogue)
+	paragraph(dialogue,npc.role,Color("#72543b"))
+	paragraph(dialogue,npc.line)
+	if person == 0:
+		if index == game.state.chapter and index < 4:
+			action(dialogue,"Entregar carta",game.deliver_letter.bind(index))
+		port_services(index,dialogue)
+	action(dialogue,"Outras conversas",open_port.bind(index))
+
+func port_services(index: int, dialogue: VBoxContainer) -> void:
+	var site: Dictionary = game.ports[index]
 	match site.kind:
 		"workshop":
-			paragraph(content,"Madeira no porão: %d. Recolha mais passando perto de caixotes à deriva." % game.state.wood)
+			paragraph(dialogue,"Madeira no porão: %d."%game.state.wood)
 			for item in game.data.upgrades:
-				section(item.name,item.text)
+				paragraph(dialogue,item.name+" · "+item.text)
 				var installed: bool = game.state.installed.has(item.id)
-				action(content,"Já instalado" if installed else "Instalar · %d madeira" % int(item.cost),install.bind(index,item)).disabled = installed or game.state.wood < item.cost
+				action(dialogue,"Já instalado" if installed else "Instalar · %d madeira" % int(item.cost),install.bind(index,item)).disabled = installed or game.state.wood < item.cost
 		"orchard":
-			paragraph(content,["Amália guarda uma muda de laranjeira. “Leve-a à Iara? Ela ainda faz bolo todo domingo, mesmo depois que a árvore dela secou.”","A muda está a bordo. Iara espera no Porto da Linha.","Amália lê o bilhete de Iara. “Já fez planos para o primeiro bolo?”"][int(game.state.orchard)])
+			paragraph(dialogue,["Amália guarda uma muda de laranjeira. “Leve-a à Iara? Ela ainda faz bolo todo domingo, mesmo depois que a árvore dela secou.”","A muda está a bordo. Iara espera no Porto da Linha.","Amália lê o bilhete de Iara. “Já fez planos para o primeiro bolo?”"][int(game.state.orchard)])
 			if game.state.orchard == 0:
-				action(content,"Levar a muda",accept_mission.bind("orchard","port0"))
+				action(dialogue,"Levar a muda",accept_mission.bind("orchard","port0"))
 		"home":
 			if game.state.orchard == 1:
-				game.state.orchard = 2
-				game.state.wood += 2
-				game.state.target = "mail"
-				game.save_game()
-				paragraph(content,"Iara puxa uma cadeira para perto da muda. “Dá tempo de aprender a regar.” Ela entrega duas tábuas do antigo canteiro.")
-			else:
-				paragraph(content,"Dona Iara deixa uma chaleira no fogo enquanto o barco descansa no cais.")
+				complete_errand("orchard",2)
+				paragraph(dialogue,"Iara puxa uma cadeira para perto da muda. “Dá tempo de aprender a regar.” Ela entrega duas tábuas do antigo canteiro.")
 		"radio":
+			if game.state.ceramics==1:
+				action(dialogue,"Entregar o barômetro",complete_ceramics.bind(index))
 			if game.state.legend == 0:
-				paragraph(content,"Celina abre três cartas náuticas. “O Aurora sumiu do rádio por uma noite e virou nossa lenda do Triângulo das Bermudas. Três boias guardam as últimas transmissões. Quer ouvir o que ficou de fora?”")
-				action(content,"Investigar os sinais",accept_mission.bind("legend","signal0"))
+				paragraph(dialogue,"Celina abre três cartas náuticas. “O Aurora sumiu do rádio por uma noite e virou nossa lenda do Triângulo das Bermudas. Três boias guardam as últimas transmissões.”")
+				action(dialogue,"Investigar os sinais",accept_mission.bind("legend","signal0"))
 			elif game.state.legend == 1 and game.state.heard.size() == game.data.signals.size():
-				game.state.legend = 2
-				game.state.wood += 3
-				game.state.target = "mail"
-				game.save_game()
-				paragraph(content,"Celina põe as fitas em ordem. O Aurora passou a noite abrigado atrás de um recife. Na fita final, alguém serve café. “Se disserem que o mar nos engoliu, peçam que devolva as canecas.” Celina oferece três tábuas de cedro.")
+				complete_errand("legend",3)
+				paragraph(dialogue,"O Aurora se abrigou atrás de um recife. Na fita final, alguém serve café. “Se disserem que o mar nos engoliu, peçam que devolva as canecas.” Celina oferece três tábuas de cedro.")
 			elif game.state.legend == 1:
-				paragraph(content,"%d/3 gravações guardadas. Volte quando ouvir as três boias." % game.state.heard.size())
+				paragraph(dialogue,"%d/3 gravações guardadas. Volte quando ouvir as três."%game.state.heard.size())
 			else:
-				paragraph(content,"Celina deixou uma cópia das gravações no diário.")
-		_:
-			paragraph(content,"O barco descansa ao lado do cais.")
-	action(content,"Descansar até amanhecer",game.rest)
+				paragraph(dialogue,"Celina deixou uma cópia das gravações no diário.")
+		"ceramics":
+			paragraph(dialogue,["Mara modelou um barômetro com argila da ilha. “Se Celina pendurar isso perto do rádio, vai sentir quando o vento mudar.”","O barômetro está a bordo. Celina espera na Estação do Sal.","Mara separa um pouco de argila para fazer outro barômetro."][int(game.state.ceramics)])
+			if game.state.ceramics==0:
+				action(dialogue,"Levar o barômetro",accept_mission.bind("ceramics","port6"))
+		"bells":
+			if game.state.bells==0:
+				paragraph(dialogue,"Uma ressaca espalhou os dois badalos de bronze das boias. Nilo viu um a oeste e outro perto do baixio a leste.")
+				action(dialogue,"Procurar os badalos",accept_mission.bind("bells",game.bell_destination()))
+			elif game.state.bells==1 and game.state.found_relics.size()==2:
+				action(dialogue,"Devolver os badalos",complete_bells.bind(index))
+			elif game.state.bells==1:
+				paragraph(dialogue,"%d/2 badalos a bordo. Volte com os dois para que os sinos voltem a tocar."%game.state.found_relics.size())
+			else:
+				paragraph(dialogue,"O primeiro toque sai grave e o segundo, quase alegre. Nilo escuta até o mar engolir o último eco.")
+
+func complete_errand(key: String, reward: int) -> void:
+	if game.state[key]!=1:
+		return
+	game.state[key]=2
+	game.state.wood+=reward
+	game.state.target="mail"
+	game.save_game()
+
+func complete_ceramics(index: int) -> void:
+	complete_errand("ceramics",2)
+	talk_to(index,0)
+	notice("Barômetro entregue · +2 madeira")
+
+func complete_bells(index: int) -> void:
+	complete_errand("bells",3)
+	talk_to(index,0)
+	notice("Sinos recuperados · +3 madeira")
 
 func install(index: int, upgrade: Dictionary) -> void:
 	if game.state.installed.has(upgrade.id) or game.state.wood < upgrade.cost:
@@ -405,7 +504,7 @@ func install(index: int, upgrade: Dictionary) -> void:
 	game.state.installed.append(upgrade.id)
 	game.update_lamps()
 	game.save_game()
-	open_port(index)
+	talk_to(index,0)
 
 func accept_mission(key: String, target: String) -> void:
 	game.state[key] = 1
@@ -429,8 +528,11 @@ func _input(event: InputEvent) -> void:
 		return
 	if modal_open() or not game.film.is_empty():
 		return
-	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_C:
-		game.toggle_panorama()
+	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode in [KEY_C,KEY_M]:
+		if event.physical_keycode==KEY_C:
+			game.toggle_panorama()
+		else:
+			open_chart()
 		get_viewport().set_input_as_handled()
 		return
 	if event is InputEventScreenTouch:

@@ -8,7 +8,9 @@ Abra `project.godot` no editor e pressione **F6** com `main.tscn` aberta ou **F5
 
 - No celular, arraste o joystick para pilotar. Arraste o mar para olhar ao redor.
 - No computador, use WASD ou as setas. Arraste o mar com o botão direito para mover a câmera.
-- Use **Panorama** ou a tecla **C** para alternar a distância da câmera durante a viagem.
+- Use o ícone da câmera ou a tecla **C** para alternar a distância da câmera durante a viagem.
+- Abra a carta náutica pelo ícone de mapa ou pela tecla **M**. Toque em um porto para marcar o rumo. Os avistamentos lendários ficam marcados onde ocorreram.
+- Ao atracar, escolha com quem conversar. Os moradores podem receber cartas, oferecer serviços ou pedir ajuda.
 - Siga a seta no topo e toque em **Entregar carta**, **Atracar** ou **Ouvir boia** quando estiver ao alcance.
 - No **Diário**, escolha qual missão, porto ou área de avistamento deseja marcar.
 
