@@ -380,12 +380,12 @@ func wave_exposure(point: Vector3) -> float:
 func wave(point: Vector3) -> float:
 	var exposure := wave_exposure(point)
 	var weather: float = state.weather
-	var long_wave := sin(point.x * 0.145 + point.z * 0.102 - time * lerpf(1.36, 1.76, weather))
+	var long_wave := sin(point.x * 0.112 + point.z * 0.083 - time * lerpf(1.25, 1.69, weather))
 	var short_wave := sin(-point.x * 0.34 + point.z * 0.245 + time * 1.66)
-	var amplitude := lerpf(0.10, 0.79 + weather * 0.68, exposure)
-	var shape := long_wave + (long_wave * long_wave - 0.5) * 0.27 * exposure
+	var amplitude := lerpf(0.10, 1.22 + weather * 1.05, exposure)
+	var shape := long_wave + (long_wave * long_wave - 0.5) * 0.38 * exposure
 	var cross_wave := sin(point.x * 0.071 - point.z * 0.183 - time * 1.12)
-	return shape * amplitude + cross_wave * exposure * (0.19 + weather * 0.23) + short_wave * lerpf(0.07, 0.24 + weather * 0.17, exposure)
+	return shape * amplitude + cross_wave * exposure * (0.29 + weather * 0.31) + short_wave * lerpf(0.07, 0.24 + weather * 0.17, exposure)
 
 func update_wake(direction: Vector3) -> void:
 	while not trail_history.is_empty() and time - trail_history.back().z > WAKE_LIFETIME:
@@ -596,7 +596,8 @@ func update_camera(delta: float) -> void:
 	camera_heading = lerp_angle(camera_heading, heading + orbit, 1.0-exp(-delta*5.1))
 	var direction := forward(camera_heading)
 	var distance := 8.5 if can_sail(boat.position - direction * 8.5) else 5.3
-	var desired := boat.position - direction * distance + Vector3.UP * 3.2
+	var rise := float_body.position.y * 0.36
+	var desired := boat.position - direction * distance + Vector3.UP * (3.2 + rise)
 	camera.position = camera.position.lerp(desired, 1.0-exp(-delta*8.3))
 	camera.look_at(boat.position + direction * 3.0 + Vector3.UP * 1.28)
 

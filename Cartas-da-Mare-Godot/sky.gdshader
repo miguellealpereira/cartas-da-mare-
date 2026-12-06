@@ -15,8 +15,8 @@ void sky() {
 	vec3 ray = EYEDIR;
 	float altitude = max(ray.y, 0.0);
 	float horizon_fade = 1.0 - smoothstep(0.01, 0.36, altitude);
-	vec3 horizon = mix(vec3(0.52, 0.67, 0.69), vec3(0.13, 0.19, 0.275), night);
-	vec3 zenith = mix(vec3(0.11, 0.31, 0.50), vec3(0.021, 0.04, 0.091), night);
+	vec3 horizon = mix(vec3(0.55, 0.72, 0.79), vec3(0.13, 0.19, 0.275), night);
+	vec3 zenith = mix(vec3(0.10, 0.34, 0.61), vec3(0.021, 0.04, 0.091), night);
 	float alignment = max(0.0, dot(ray, sun_direction));
 	float glow = pow(alignment, 8.0) * (1.0 - night * 0.75);
 	horizon = mix(horizon, vec3(0.75, 0.39, 0.22), sunset * (0.29 + glow * 0.42));
@@ -31,7 +31,7 @@ void sky() {
 	float cover = smoothstep(0.52 - weather * 0.15, 0.73 - weather * 0.11, clouds) * height_mask;
 	float rim = max(0.0, clouds - lit_edges) * 3.8;
 	vec3 diffuse_cloud = mix(vec3(0.42, 0.49, 0.55), vec3(0.11, 0.16, 0.20), weather);
-	vec3 highlight = mix(vec3(0.74, 0.82, 0.84), vec3(0.86, 0.57, 0.41), sunset);
+	vec3 highlight = mix(vec3(0.81, 0.88, 0.95), vec3(0.86, 0.57, 0.41), sunset);
 	vec3 cloud_color = mix(diffuse_cloud, highlight, clamp(0.15 + rim + glow * 0.36, 0.0, 1.0));
 	cloud_color = mix(cloud_color, vec3(0.09, 0.13, 0.20), night * 0.75);
 	sky_color = mix(sky_color, cloud_color,

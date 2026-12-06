@@ -20,6 +20,7 @@ varying vec2 sea_position;
 varying float swell;
 varying vec2 slope;
 varying float exposure;
+varying float crest;
 
 void vertex() {
 	sea_position = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xz;
@@ -29,20 +30,21 @@ void vertex() {
 		distance_sq = min(distance_sq, dot(coast, coast));
 	}
 	exposure = smoothstep(13.0, 76.0, sqrt(distance_sq));
-	vec2 long_dir = vec2(0.145, 0.102);
+	vec2 long_dir = vec2(0.112, 0.083);
 	vec2 cross_dir = vec2(0.071, -0.183);
 	vec2 short_dir = vec2(-0.34, 0.245);
-	float long_phase = dot(sea_position, long_dir) - clock * mix(1.36, 1.76, weather);
+	float long_phase = dot(sea_position, long_dir) - clock * mix(1.25, 1.69, weather);
 	float cross_phase = dot(sea_position, cross_dir) - clock * 1.12;
 	float short_phase = dot(sea_position, short_dir) + clock * 1.66;
-	float amplitude = mix(0.10, 0.79 + weather * 0.68, exposure);
-	float cross_amplitude = exposure * (0.19 + weather * 0.23);
+	float amplitude = mix(0.10, 1.22 + weather * 1.05, exposure);
+	float cross_amplitude = exposure * (0.29 + weather * 0.31);
 	float short_amplitude = mix(0.07, 0.24 + weather * 0.17, exposure);
 	float swell_long = sin(long_phase);
-	float shape = swell_long + (swell_long * swell_long - 0.5) * 0.27 * exposure;
+	float shape = swell_long + (swell_long * swell_long - 0.5) * 0.38 * exposure;
+	crest = swell_long * 0.76 + sin(cross_phase) * 0.24;
 	swell = shape * amplitude + sin(cross_phase) * cross_amplitude + sin(short_phase) * short_amplitude;
 	float fade = 1.0 - smoothstep(44.0, 122.0, length(VERTEX.xz));
-	slope = (cos(long_phase) * (1.0 + swell_long * 0.54 * exposure) * amplitude * long_dir
+	slope = (cos(long_phase) * (1.0 + swell_long * 0.76 * exposure) * amplitude * long_dir
 	      + cos(cross_phase) * cross_amplitude * cross_dir
 	      + cos(short_phase) * short_amplitude * short_dir) * fade;
 	VERTEX.y += swell * fade;
@@ -87,32 +89,48 @@ void fragment() {
 		      * smoothstep(-1.2, 0.65, along);
 	}
 	float radius = length((p - shore) / vec2(13.0, 7.6));
-	if (radius < 1.38) {
-		float band = smoothstep(0.66, 0.95, radius) * (1.0 - smoothstep(1.0, 1.37, radius));
-		foam += band * smoothstep(0.36, 0.92, sin(radius * 21.0 + clock * 2.4 + p.x * 0.12)) * 0.65;
+	if (radius < 1.64) {
+		float band = smoothstep(0.7, 0.98, radius) * (1.0 - smoothstep(1.14, 1.64, radius));
+		float breakers = smoothstep(0.18, 0.89, sin(radius * 24.0 + clock * 2.6 + p.x * 0.13));
+		foam += band * breakers * 0.86;
 	}
-	foam += smoothstep(0.64, 1.48, swell) * exposure * (0.12 + weather * 0.37);
+	float whitecap = smoothstep(0.71 - weather * 0.17, 0.92, crest) * exposure;
+	foam += whitecap * (0.29 + 0.38 * weather);
 	if (foam > 0.02) {
-		float breakup = textureLod(foam_noise, p * 0.46 + vec2(clock * 0.073, -clock * 0.04), 0.0).r;
-		foam *= mix(0.40, 1.0, smoothstep(0.28, 0.65, breakup));
+		float breakup = textureLod(foam_noise, p * 0.41 + vec2(clock * 0.052, -clock * 0.031), 0.0).r;
+		foam *= mix(0.19, 1.0, smoothstep(0.31, 0.67, breakup));
 	}
-	vec3 shallows = vec3(0.099, 0.307, 0.278);
-	vec3 deep = vec3(0.020, 0.148, 0.199);
-	vec3 base = mix(mix(shallows, deep, exposure), vec3(0.024, 0.057, 0.089), darkness);
-	base = mix(base, vec3(0.066, 0.112, 0.145), weather * 0.45);
-	vec3 n = normalize(vec3(-slope.x, 1.0, -slope.y));
+	vec3 shallows = vec3(0.032, 0.45, 0.39);
+	vec3 deep = vec3(0.021, 0.185, 0.28);
+	float shelf = 1.0 - smoothstep(0.04, 0.55, exposure);
+	vec3 base = mix(deep, shallows, shelf);
+	base = mix(base, vec3(0.014, 0.052, 0.082), darkness * 0.93);
+	base = mix(base, vec3(0.054, 0.094, 0.124), weather * 0.70);
+	if (shelf > 0.12) {
+		float current = sin(p.x * 1.15 + p.y * 0.69 + clock * 0.39 + crest);
+		float ribbons = sin(p.x * -0.56 + p.y * 1.37 - clock * 0.42 + current);
+		float shoal = smoothstep(0.78, 1.13, ribbons + current * 0.37);
+		base += vec3(0.028, 0.106, 0.086) * shoal * shelf * close_water * (1.0 - darkness) * (1.0 - weather);
+	}
+	vec3 n = normalize(vec3(-slope.x * 1.15, 1.0, -slope.y * 1.20));
 	vec3 eye = normalize(CAMERA_POSITION_WORLD - vec3(p.x, swell, p.y));
 	float edge = 1.0 - clamp(dot(n, eye), 0.0, 1.0);
 	float reflectance = edge * edge * edge;
-	vec3 daylight = mix(vec3(0.28, 0.41, 0.43), vec3(0.54, 0.32, 0.19), sunset * 0.45);
-	vec3 reflected = mix(daylight, vec3(0.094, 0.14, 0.19), darkness);
-	reflected = mix(reflected, vec3(0.20, 0.27, 0.30), weather * 0.65);
+	float face = smoothstep(-0.22, 0.24, dot(slope, vec2(0.8, 0.6)));
+	vec3 light_side = mix(vec3(0.05, 0.08, 0.081), vec3(0.034, 0.055, 0.06), weather);
+	base += (face - 0.34) * light_side * close_water * (1.0 - darkness * 0.64);
+	vec3 daylight = mix(vec3(0.29, 0.54, 0.62), vec3(0.47, 0.33, 0.23), sunset * 0.60);
+	vec3 reflected = mix(daylight, vec3(0.069, 0.113, 0.165), darkness);
+	reflected = mix(reflected, vec3(0.20, 0.25, 0.30), weather * 0.75);
 	vec3 outgoing = reflect(-eye, n);
-	float glint = pow(max(0.0, dot(outgoing, sun_direction)), 22.0)
-	            * smoothstep(-0.03, 0.15, sun_direction.y) * (1.0 - weather * 0.86);
-	base += swell * vec3(0.014, 0.031, 0.042) * close_water;
-	base = mix(base, reflected, reflectance * 0.61);
-	base += glint * mix(vec3(0.31, 0.32, 0.25), vec3(0.53, 0.31, 0.12), sunset) * 0.44;
-	vec3 spray = mix(vec3(0.65, 0.76, 0.72), vec3(0.31, 0.43, 0.49), darkness);
-	ALBEDO = mix(base, spray, clamp(foam, 0.0, 0.79) * close_water);
+	float alignment = max(0.0, dot(outgoing, sun_direction));
+	float sun = smoothstep(-0.04, 0.15, sun_direction.y) * (1.0 - weather * 0.91);
+	float glow = pow(alignment, 8.0) * sun;
+	float glint = pow(alignment, 27.0) * sun;
+	base = mix(base, reflected, reflectance * 0.71);
+	base += glow * vec3(0.13, 0.114, 0.061)
+	      + glint * mix(vec3(0.38, 0.44, 0.35), vec3(0.62, 0.36, 0.13), sunset) * 0.63;
+	vec3 spray = mix(vec3(0.78, 0.89, 0.83), vec3(0.29, 0.45, 0.54), darkness);
+	spray = mix(spray, vec3(0.58, 0.69, 0.72), weather * (1.0 - darkness) * 0.45);
+	ALBEDO = mix(base, spray, clamp(foam, 0.0, 0.84) * close_water);
 }
