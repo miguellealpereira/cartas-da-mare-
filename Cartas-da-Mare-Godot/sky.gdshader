@@ -2,6 +2,7 @@ shader_type sky;
 
 uniform float night = 0.0;
 uniform float sunset = 0.0;
+uniform float weather = 0.0;
 
 float scatter(vec2 point) {
 	return fract(sin(dot(point, vec2(127.1, 311.7))) * 43758.5453);
@@ -19,5 +20,12 @@ void sky() {
 	vec3 light_direction = normalize(vec3(-0.57, mix(0.5, 0.04, sunset), -0.80));
 	float glint = pow(max(0.0, dot(EYEDIR, light_direction)), 14.0);
 	shade += vec3(0.43, 0.24, 0.12) * glint * (0.24 + sunset) * (1.0 - night * 0.8);
-	COLOR = shade;
+	vec3 direction = EYEDIR;
+	float strata = sin(direction.x * 9.0 + direction.y * 16.0 + direction.z * 5.0);
+	strata += sin(direction.z * 13.0 - direction.x * 4.0 + direction.y * 24.0) * 0.48;
+	float cloud = smoothstep(0.17 - weather * 0.58, 0.98, strata);
+	cloud *= smoothstep(0.015, 0.22, altitude);
+	vec3 cloud_color = mix(horizon * 1.22, vec3(0.107, 0.167, 0.20), weather);
+	shade = mix(shade, cloud_color, cloud * (0.18 + weather * 0.56));
+	COLOR = mix(shade, vec3(0.126, 0.205, 0.24), weather * 0.16);
 }

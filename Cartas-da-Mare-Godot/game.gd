@@ -6,13 +6,15 @@ const SEA = preload("res://sea.gdshader")
 const SKY = preload("res://sky.gdshader")
 const HUD = preload("res://hud.gd")
 const WORLD = Vector2(410, 485)
+const MOBILE_SCALES := [0.60, 0.70, 0.80]
 const LIMITS = Rect2(-465, -625, 935, 950)
 
 var data: Dictionary
 var ports: Array
 var state := {
 	"chapter": 0, "clock": 15.7, "wood": 0, "collected": [], "installed": [],
-	"orchard": 0, "legend": 0, "heard": [], "sighted": {}, "target": "mail", "intro": false
+	"orchard": 0, "legend": 0, "heard": [], "sighted": {}, "target": "mail", "intro": false,
+	"weather": 0.0, "storm_target": 0.0, "weather_timer": 0.0
 }
 var inventory_nodes: Dictionary
 var animal_nodes: Dictionary
@@ -27,7 +29,14 @@ var sky_material: ShaderMaterial
 var sea_material: ShaderMaterial
 var water_geometry: MeshInstance3D
 var mobile_profile := OS.has_feature("mobile") or OS.get_cmdline_user_args().has("--mobile-profile")
-var last_sky := Vector2(-1, -1)
+var last_sky := Vector3(-1, -1, -1)
+var coast_positions := PackedVector2Array()
+var weather_random := RandomNumberGenerator.new()
+var quality_level := 1
+var quality_window := 0.0
+var quality_frames := 0
+var quality_good_windows := 0
+var surf: AudioStreamPlayer
 var beacon: MeshInstance3D
 var beam: SpotLight3D
 var bow_lamp: SpotLight3D
@@ -46,9 +55,13 @@ func _ready() -> void:
 	if mobile_profile:
 		Engine.max_fps = 30
 		get_viewport().msaa_3d = Viewport.MSAA_DISABLED
-		get_viewport().scaling_3d_scale = 0.75
+		get_viewport().scaling_3d_scale = MOBILE_SCALES[quality_level]
 	data = JSON.parse_string(FileAccess.get_file_as_string("res://world.json"))
 	ports = data.ports
+	for site in ports:
+		var center := at(site) - Vector3(0, 0, 10)
+		coast_positions.append(Vector2(center.x, center.z))
+	weather_random.randomize()
 	build_sky()
 	build_sea()
 	for i in ports.size():
@@ -57,6 +70,8 @@ func _ready() -> void:
 	build_wildlife()
 	build_boat()
 	restore()
+	if state.weather_timer <= 0.0:
+		state.weather_timer = weather_random.randf_range(45.0, 90.0)
 	camera = Camera3D.new()
 	camera.fov = 67
 	camera.near = 0.30
@@ -73,7 +88,7 @@ func _ready() -> void:
 		camera.position = boat.position - forward(heading) * 8.5 + Vector3.UP * 3.2
 	_physics_process(0.0)
 	if DisplayServer.get_name() != "headless":
-		var surf := AudioStreamPlayer.new()
+		surf = AudioStreamPlayer.new()
 		surf.stream = preload("res://surf.wav")
 		surf.stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
 		surf.stream.loop_end = 128000
@@ -185,6 +200,7 @@ func build_sea() -> void:
 	water_geometry.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	sea_material = ShaderMaterial.new()
 	sea_material.shader = SEA
+	sea_material.set_shader_parameter("coast_centers", coast_positions)
 	water_geometry.material_override = sea_material
 	add_child(water_geometry)
 
@@ -194,6 +210,11 @@ func build_port(port: Dictionary, index: int) -> void:
 	add_child(island)
 	var ground := cone(island, Vector3(0, 1, -10), 13.8, 11.7, 4.5, "#625c4d", 9)
 	ground.scale.z = 0.71
+	for i in 4:
+		var bearing := i * 1.39 + index * 0.74
+		var boulder := cone(island, Vector3(cos(bearing)*11.4, 0.6, -10 + sin(bearing)*6.6),
+			2.18, 1.06, 3.4, ["#514b43", "#675c4f", "#776856", "#574e42"][i], 5)
+		boulder.rotation = Vector3(0.09 + i * 0.08, bearing, -0.13)
 	var grass := cone(island, Vector3(0, 3.32, -10), 11.7, 10.2, 0.38, "#596a4d", 9)
 	grass.scale.z = 0.71
 	for i in 5:
@@ -256,6 +277,9 @@ func house(parent: Node3D, base: Vector3, scale_factor: float, roof: String) -> 
 	for x in [-1.35, 1.35]:
 		block(building, Vector3(x, 1.40, 1.78), Vector3(0.54, 0.68, 0.10), "#ffcf88", 0.82)
 	block(building, Vector3(0, 0.88, 1.77), Vector3(0.71, 1.75, 0.08), "#7b543f")
+	block(building, Vector3(0, 0.09, 1.83), Vector3(4.48, 0.18, 0.11), "#7b6752")
+	for x in [-2.19, 2.19]:
+		block(building, Vector3(x, 1.1, 1.76), Vector3(0.12, 2.20, 0.09), "#8d7157")
 
 func build_boat() -> void:
 	boat = Node3D.new()
@@ -337,8 +361,63 @@ func update_lamps() -> void:
 	beam.visible = lit
 	bow_lamp.visible = state.installed.has("lamp")
 
+func wave_exposure(point: Vector3) -> float:
+	var distance_sq := INF
+	var location := Vector2(point.x, point.z)
+	for coast in coast_positions:
+		distance_sq = minf(distance_sq, location.distance_squared_to(coast))
+	return smoothstep(13.0, 76.0, sqrt(distance_sq))
+
 func wave(point: Vector3) -> float:
-	return sin(point.x * 0.29 + point.z * 0.18 - time * 1.9) * 0.25 + sin(-point.x * 0.41 + point.z * 0.31 + time * 1.52) * 0.13
+	var exposure := wave_exposure(point)
+	var weather: float = state.weather
+	var long_wave := sin(point.x * 0.145 + point.z * 0.102 - time * lerpf(1.36, 1.76, weather))
+	var short_wave := sin(-point.x * 0.34 + point.z * 0.245 + time * 1.66)
+	return long_wave * lerpf(0.10, 0.79 + weather * 0.68, exposure) + short_wave * lerpf(0.07, 0.24 + weather * 0.17, exposure)
+
+func update_weather(delta: float) -> void:
+	state.weather_timer -= delta
+	if state.weather_timer <= 0.0:
+		if state.storm_target > 0.0:
+			state.storm_target = 0.0
+			state.weather_timer = weather_random.randf_range(75.0, 170.0)
+			hud.notice("O vento está baixando")
+		else:
+			state.storm_target = weather_random.randf_range(0.72, 1.0)
+			state.weather_timer = weather_random.randf_range(36.0, 66.0)
+			hud.notice("Vento forte se aproximando")
+	state.weather = lerpf(state.weather, state.storm_target, 1.0 - exp(-delta * 0.23))
+
+func _process(delta: float) -> void:
+	if not mobile_profile or not is_visible_in_tree() or hud == null:
+		return
+	if hud.modal_open() or not film.is_empty() or delta >= 0.24:
+		quality_window = 0.0
+		quality_frames = 0
+		return
+	quality_frames += 1
+	quality_window += delta
+	if quality_window < 4.0:
+		return
+	var average := quality_window / quality_frames
+	quality_window = 0.0
+	quality_frames = 0
+	if average > 0.041:
+		quality_good_windows = 0
+		set_quality(quality_level - 1)
+	elif average < 0.035:
+		quality_good_windows += 1
+		if quality_good_windows >= 4:
+			quality_good_windows = 0
+			set_quality(quality_level + 1)
+	else:
+		quality_good_windows = 0
+
+func set_quality(level: int) -> void:
+	var next := clampi(level, 0, MOBILE_SCALES.size()-1)
+	if next != quality_level:
+		quality_level = next
+		get_viewport().scaling_3d_scale = MOBILE_SCALES[next]
 
 func forward(yaw: float) -> Vector3:
 	return Vector3(cos(yaw), 0, sin(yaw))
@@ -365,6 +444,7 @@ func _physics_process(delta: float) -> void:
 	var paused: bool = not film.is_empty() or hud.modal_open()
 	if not paused:
 		state.clock = fposmod(state.clock + delta * 0.075, 24.0)
+		update_weather(delta)
 		var steering: Vector2 = hud.helm
 		steering.x += float(Input.is_physical_key_pressed(KEY_D) or Input.is_physical_key_pressed(KEY_RIGHT))
 		steering.x -= float(Input.is_physical_key_pressed(KEY_A) or Input.is_physical_key_pressed(KEY_LEFT))
@@ -373,8 +453,8 @@ func _physics_process(delta: float) -> void:
 		steering = steering.limit_length()
 		var turn_rate := 2.27 if state.installed.has("rudder") else 1.62
 		heading = wrapf(heading + steering.x * delta * turn_rate, -PI, PI)
-		var top_speed := 35.0 if not state.installed.has("engine") else 47.0
-		var desired := -steering.y * (top_speed if steering.y < 0.0 else 12.0)
+		var top_speed := 25.5 if not state.installed.has("engine") else 35.5
+		var desired := -steering.y * (top_speed if steering.y < 0.0 else 8.5)
 		speed = lerpf(speed, desired, 1.0 - exp(-delta * 3.5))
 		var path := forward(heading) * speed * delta
 		chasing = path.length() > 0.012 and can_sail(boat.position + path)
@@ -398,27 +478,36 @@ func _physics_process(delta: float) -> void:
 	var starboard := wave(boat.position - side * 0.75)
 	boat.rotation.y = -heading
 	float_body.position.y = (front + stern + port_wave + starboard) * 0.25 + 0.1
-	float_body.rotation.z = (front - stern) * 0.21
-	float_body.rotation.x = (port_wave - starboard) * 0.24
+	float_body.rotation.z = clampf((front - stern) * 0.16, -0.25, 0.25)
+	float_body.rotation.x = clampf((port_wave - starboard) * 0.22, -0.26, 0.26)
 	var sun := sin((state.clock - 6.0) * TAU / 24.0)
 	var night := clampf((0.26 - sun) / 0.54, 0, 1)
 	var sunset := maxf(0, 1.0 - absf(sun) * 3.0)
 	var air := Color("#6e9690").lerp(Color("#29384f"), night).lerp(Color("#ba8063"), sunset * 0.43)
-	var next_sky := Vector2(night, sunset)
+	var weather: float = state.weather
+	air = air.lerp(Color("#4e6871"), weather * 0.72)
+	var next_sky := Vector3(night, sunset, weather)
 	if last_sky.distance_squared_to(next_sky) > 0.0009:
 		last_sky = next_sky
 		sky_material.set_shader_parameter("night", night)
 		sky_material.set_shader_parameter("sunset", sunset)
+		sky_material.set_shader_parameter("weather", weather)
 	environment.fog_light_color = air
-	environment.fog_density = lerpf(0.008, 0.025, night)
+	environment.fog_density = lerpf(0.007, 0.022, night) + weather * 0.012
 	environment.ambient_light_energy = lerpf(0.82, 0.46, night)
-	lighting.light_energy = lerpf(1.18, 0.2, night)
+	lighting.light_energy = lerpf(1.18, 0.2, night) * (1.0 - weather * 0.46)
 	lighting.light_color = Color("#fff2d4").lerp(Color("#eca277"), sunset * 0.63).lerp(Color("#86a1d1"),night * 0.79)
 	lighting.rotation_degrees.x = -24.0 - 39 * maxf(sun, 0)
 	beam.rotation = Vector3(-0.18, time * 0.52, 0)
 	water_geometry.position = boat.position
 	sea_material.set_shader_parameter("clock", time)
 	sea_material.set_shader_parameter("darkness", night)
+	sea_material.set_shader_parameter("weather", weather)
+	sea_material.set_shader_parameter("sunset", sunset)
+	hud.update_rain(weather)
+	if surf != null:
+		surf.volume_db = -22.0 + weather * 6.0
+		surf.pitch_scale = 1.0 + weather * 0.17
 	sea_material.set_shader_parameter("boat_position", Vector2(boat.position.x, boat.position.z))
 	sea_material.set_shader_parameter("heading", Vector2(direction.x, direction.z) * (-1.0 if speed < 0 else 1.0))
 	sea_material.set_shader_parameter("wake", clampf(absf(speed) / 20.0,0,1) if chasing else 0.0)
@@ -584,6 +673,9 @@ func mark(id: String) -> void:
 
 func rest() -> void:
 	state.clock = 6.5
+	state.weather = 0.0
+	state.storm_target = 0.0
+	state.weather_timer = weather_random.randf_range(70.0, 150.0)
 	hud.close_modal()
 	hud.notice("Amanheceu no Arquipélago do Vidro")
 	save_game()

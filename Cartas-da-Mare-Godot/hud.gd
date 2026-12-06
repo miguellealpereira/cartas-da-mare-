@@ -5,6 +5,7 @@ const GOLD = Color("#e9c48d")
 const CREAM = Color("#f8e4bd")
 const PAPER = Color("#ecdfbf")
 const BROWN = Color("#44352a")
+const RAIN = preload("res://rain.gd")
 const MENU = ["Missões", "Fauna", "Rotas", "Porão"]
 
 var game: Node3D
@@ -14,6 +15,7 @@ var touch := -1
 var orbit_touch := -1
 var layout: Control
 var navigation: Control
+var rain: Control
 var book_backdrop: ColorRect
 var card: PanelContainer
 var content: VBoxContainer
@@ -37,6 +39,9 @@ func _ready() -> void:
 	layout.theme = Theme.new()
 	layout.theme.default_font_size = 20
 	add_child(layout)
+	rain = RAIN.new()
+	layout.add_child(rain)
+	rain.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	navigation = Control.new()
 	navigation.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	layout.add_child(navigation)
@@ -173,9 +178,14 @@ func refresh() -> void:
 	var hour := floori(game.state.clock)
 	var phase := "Noite" if hour < 6 or hour >= 20 else ("Entardecer" if hour >= 17 else "Dia")
 	clock_label.text = "%s  %02d:%02d" % [phase, hour, floori(fmod(game.state.clock,1.0)*4)*15]
+	if game.state.weather > 0.32:
+		clock_label.text += "\nTempestade"
 	var action_data: Dictionary = game.nearby()
 	dock_button.disabled = action_data.is_empty()
 	dock_button.text = action_data.get("label", "Aproxime-se")
+
+func update_rain(weather: float) -> void:
+	rain.set_weather(weather)
 
 func notice(text: String) -> void:
 	notice_label.text = text

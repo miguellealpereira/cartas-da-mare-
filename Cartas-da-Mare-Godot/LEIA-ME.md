@@ -12,3 +12,5 @@ Abra `project.godot` no editor e pressione **F6** com `main.tscn` aberta ou **F5
 - No **Diário**, escolha qual missão, porto ou área de avistamento deseja marcar.
 
 A instalação Godot usa seu próprio save local. O progresso do aplicativo HTML anterior fica na instalação anterior.
+
+O mar fica mais agitado conforme o barco se afasta das ilhas. As tempestades surgem durante a navegação, e é possível descansar em um cais até amanhecer. No Android, o jogo mira 30 quadros por segundo e ajusta a resolução 3D conforme a duração dos quadros.
