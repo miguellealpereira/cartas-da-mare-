@@ -1,7 +1,7 @@
 # Cartas da Maré
 
-Jogo 3D de navegação e entregas feito no Godot. Explore o Arquipélago do Vidro, entregue cartas e registre a fauna lendária no diário de bordo.
+Jogo 3D de navegação e entregas feito no Godot.
 
-## Download para Android
+[Baixar APK para Android](./Cartas-da-Mare-Godot-Android.apk?raw=true)
 
-Abra [Releases](../../releases) e baixe o arquivo `.apk` em **Assets**. O jogo roda offline em Android 7 ou superior com suporte a ARM64.
+Requer Android 7 ou superior e um aparelho ARM64. Abra o APK em **Arquivos → Downloads** para instalar. O jogo roda offline.
