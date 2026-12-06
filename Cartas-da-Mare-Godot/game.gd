@@ -1,0 +1,618 @@
+extends Node3D
+
+const SAVE_PATH = "user://cartas.json"
+const PAINT = preload("res://paint.gdshader")
+const SEA = preload("res://sea.gdshader")
+const SKY = preload("res://sky.gdshader")
+const HUD = preload("res://hud.gd")
+const WORLD = Vector2(410, 485)
+const LIMITS = Rect2(-465, -625, 935, 950)
+
+var data: Dictionary
+var ports: Array
+var state := {
+	"chapter": 0, "clock": 15.7, "wood": 0, "collected": [], "installed": [],
+	"orchard": 0, "legend": 0, "heard": [], "sighted": {}, "target": "mail", "intro": false
+}
+var inventory_nodes: Dictionary
+var animal_nodes: Dictionary
+var wildlife_dwell: Dictionary
+var finishes: Dictionary
+var boat: Node3D
+var float_body: Node3D
+var camera: Camera3D
+var lighting: DirectionalLight3D
+var environment: Environment
+var sky_material: ShaderMaterial
+var sea_material: ShaderMaterial
+var water_geometry: MeshInstance3D
+var mobile_profile := OS.has_feature("mobile") or OS.get_cmdline_user_args().has("--mobile-profile")
+var last_sky := Vector2(-1, -1)
+var beacon: MeshInstance3D
+var beam: SpotLight3D
+var bow_lamp: SpotLight3D
+var hud: CanvasLayer
+var heading := -2.50
+var speed := 0.0
+var time := 0.0
+var orbit := 0.0
+var camera_heading := -2.50
+var save_timer := 0.0
+var clock_timer := 0.0
+var film: Dictionary
+var chasing := false
+
+func _ready() -> void:
+	if mobile_profile:
+		Engine.max_fps = 30
+		get_viewport().msaa_3d = Viewport.MSAA_DISABLED
+		get_viewport().scaling_3d_scale = 0.75
+	data = JSON.parse_string(FileAccess.get_file_as_string("res://world.json"))
+	ports = data.ports
+	build_sky()
+	build_sea()
+	for i in ports.size():
+		build_port(ports[i], i)
+	build_pickups()
+	build_wildlife()
+	build_boat()
+	restore()
+	camera = Camera3D.new()
+	camera.fov = 67
+	camera.near = 0.30
+	camera.far = 820
+	add_child(camera)
+	camera.make_current()
+	hud = HUD.new()
+	hud.game = self
+	add_child(hud)
+	update_lamps()
+	if not state.intro and state.chapter == 0:
+		start_film(data.prologue.title, data.prologue.lines, -1, "PRÓLOGO")
+	else:
+		camera.position = boat.position - forward(heading) * 8.5 + Vector3.UP * 3.2
+	_physics_process(0.0)
+	if DisplayServer.get_name() != "headless":
+		var surf := AudioStreamPlayer.new()
+		surf.stream = preload("res://surf.wav")
+		surf.stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
+		surf.stream.loop_end = 128000
+		surf.volume_db = -21.0
+		add_child(surf)
+		surf.play()
+
+func at(point: Dictionary) -> Vector3:
+	return Vector3((float(point.x) - 0.5) * WORLD.x, 0, (float(point.y) - 0.5) * WORLD.y)
+
+func material(tint: String, grain: float = 0.7, glow: float = 0.0) -> ShaderMaterial:
+	var key := "%s/%s/%s" % [tint, grain, glow]
+	if not finishes.has(key):
+		var finish := ShaderMaterial.new()
+		finish.shader = PAINT
+		finish.set_shader_parameter("finish", Color(tint))
+		finish.set_shader_parameter("grain", grain)
+		finish.set_shader_parameter("glow", glow)
+		finishes[key] = finish
+	return finishes[key]
+
+func model(parent: Node3D, shape: Mesh, position: Vector3, tint: String, grain: float = 0.7, glow: float = 0.0) -> MeshInstance3D:
+	var part := MeshInstance3D.new()
+	part.mesh = shape
+	part.material_override = material(tint, grain, glow)
+	part.position = position
+	parent.add_child(part)
+	return part
+
+func block(parent: Node3D, position: Vector3, dimensions: Vector3, tint: String, glow: float = 0.0) -> MeshInstance3D:
+	var shape := BoxMesh.new()
+	shape.size = dimensions
+	return model(parent, shape, position, tint, 0.8, glow)
+
+func cone(parent: Node3D, position: Vector3, lower: float, upper: float, height: float, tint: String, sides: int = 7, glow: float = 0.0) -> MeshInstance3D:
+	var shape := CylinderMesh.new()
+	shape.top_radius = upper
+	shape.bottom_radius = lower
+	shape.height = height
+	shape.radial_segments = sides
+	shape.rings = 0
+	return model(parent, shape, position, tint, 0.82, glow)
+
+func facets(parent: Node3D, points: Array[Vector3], triangles: PackedInt32Array, tint: String) -> MeshInstance3D:
+	var mesh_builder := SurfaceTool.new()
+	mesh_builder.begin(Mesh.PRIMITIVE_TRIANGLES)
+	mesh_builder.set_smooth_group(-1)
+	for index in triangles:
+		mesh_builder.add_vertex(points[index])
+	mesh_builder.generate_normals()
+	return model(parent, mesh_builder.commit(), Vector3.ZERO, tint)
+
+func build_sky() -> void:
+	var world := WorldEnvironment.new()
+	environment = Environment.new()
+	environment.background_mode = Environment.BG_SKY
+	var sky := Sky.new()
+	sky.process_mode = Sky.PROCESS_MODE_INCREMENTAL
+	sky.radiance_size = Sky.RADIANCE_SIZE_32
+	sky_material = ShaderMaterial.new()
+	sky_material.shader = SKY
+	sky.sky_material = sky_material
+	environment.sky = sky
+	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	environment.ambient_light_color = Color("#92abb0")
+	environment.ambient_light_energy = 0.57
+	environment.fog_enabled = true
+	environment.fog_light_color = Color("#88a29e")
+	environment.fog_density = 0.009
+	environment.fog_sky_affect = 0.22
+	world.environment = environment
+	add_child(world)
+	lighting = DirectionalLight3D.new()
+	lighting.rotation_degrees = Vector3(-42, -36, 0)
+	lighting.light_color = Color("#ffe1b7")
+	lighting.shadow_enabled = not mobile_profile
+	lighting.directional_shadow_max_distance = 95
+	add_child(lighting)
+
+func build_sea() -> void:
+	# One continuous mesh, with smaller cells near the boat and larger cells further out.
+	var steps: PackedFloat32Array = [0.0]
+	var distance := 0.0
+	for i in (30 if mobile_profile else 39):
+		distance += (2.45 if mobile_profile else 1.78) * pow(1.17, maxi(0, i - 13))
+		steps.append(distance)
+		steps.insert(0, -distance)
+	var edge: int = steps.size()
+	# The largest outer cell reaches beyond the camera far plane.
+	steps[0] = -1100.0
+	steps[edge - 1] = 1100.0
+	var vertices := PackedVector3Array()
+	var indices := PackedInt32Array()
+	for z in steps:
+		for x in steps:
+			vertices.append(Vector3(x, 0, z))
+	for z in range(edge - 1):
+		for x in range(edge - 1):
+			var i := z * edge + x
+			indices.append_array(PackedInt32Array([i, i+1, i+edge, i+1, i+edge+1, i+edge]))
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = vertices
+	arrays[Mesh.ARRAY_INDEX] = indices
+	var water := ArrayMesh.new()
+	water.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	water_geometry = MeshInstance3D.new()
+	water_geometry.mesh = water
+	water_geometry.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	sea_material = ShaderMaterial.new()
+	sea_material.shader = SEA
+	water_geometry.material_override = sea_material
+	add_child(water_geometry)
+
+func build_port(port: Dictionary, index: int) -> void:
+	var island := Node3D.new()
+	island.position = at(port)
+	add_child(island)
+	var ground := cone(island, Vector3(0, 1, -10), 13.8, 11.7, 4.5, "#625c4d", 9)
+	ground.scale.z = 0.71
+	var grass := cone(island, Vector3(0, 3.32, -10), 11.7, 10.2, 0.38, "#596a4d", 9)
+	grass.scale.z = 0.71
+	for i in 5:
+		var x := sin((i + index) * 1.71) * (8.4 - i * 0.22)
+		var z := -10.6 - cos(i * 0.81 + index) * 4.8
+		if port.kind == "orchard":
+			block(island, Vector3(x, 4.55, z), Vector3(0.25, 2.5, 0.27), "#5d3c31")
+			cone(island, Vector3(x, 6.18, z), 1.16, 0.46, 2.0, "#8e994d", 6)
+			block(island, Vector3(x + 0.56, 6.24, z + 0.91), Vector3.ONE * 0.22, "#ffaa58", 0.21)
+		else:
+			var size := 0.72 + fmod(float(i + index) * 0.38, 0.55)
+			block(island, Vector3(x, 4.2, z), Vector3(0.29, 1.6, 0.28), "#524a38")
+			for j in 3:
+				cone(island, Vector3(x, 4.7 + j * 0.92 * size, z), (1.38 - j * 0.31) * size, 0.0,
+					2.7 * size, ["#324c3c", "#3b5645", "#44604b"][j], 5)
+	if port.kind == "lighthouse":
+		cone(island, Vector3(1, 9.2, -11), 1.9, 1.26, 11.8, "#ded0a4", 8)
+		cone(island, Vector3(1, 15.28, -11), 1.85, 1.72, 0.65, "#ab5e49", 8)
+		beacon = cone(island, Vector3(1, 16.35, -11), 1.35, 1.26, 1.7, "#46534c", 8)
+		cone(island, Vector3(1, 17.65, -11), 1.84, 0.0, 1.25, "#984a3e", 8)
+		beam = SpotLight3D.new()
+		beam.position = Vector3(1, 16.3, -11)
+		beam.light_color = Color("#ffd997")
+		beam.light_energy = 6
+		beam.spot_range = 122
+		beam.spot_angle = 15
+		island.add_child(beam)
+		house(island, Vector3(-4, 3.5, -8), 0.83, port.roof)
+	elif port.kind == "radio":
+		house(island, Vector3(-2, 3.5, -8), 1.0, port.roof)
+		block(island, Vector3(4.7, 8.5, -11), Vector3(0.26, 10.5, 0.26), "#836a5b")
+		block(island, Vector3(4.7, 12.5, -11), Vector3(5.4, 0.14, 0.14), "#c8b294")
+		block(island, Vector3(4.7, 13.83, -11), Vector3.ONE * 0.40, "#ef7958", 1.4)
+	else:
+		house(island, Vector3(-3, 3.5, -8), 1.02, port.roof)
+		if port.kind != "orchard":
+			house(island, Vector3(4, 3.5, -11), 0.84, "#8f5d47")
+	if port.kind == "workshop":
+		block(island, Vector3(3.1, 2.1, -4.3), Vector3(3.6, 0.31, 4.3), "#927658")
+		for j in 4:
+			block(island, Vector3(3.1, 2.3, -5.6 + j * 0.86), Vector3(3.4, 0.20, 0.14), "#5c5443")
+	for j in 11:
+		block(island, Vector3(0, 0.75, -4.9 + j * 0.54), Vector3(2.75, 0.2, 0.51), "#a5845c")
+	for x in [-1.25, 1.25]:
+		for z in [-0.5, -3.0]:
+			block(island, Vector3(x, 0.35, z), Vector3(0.20, 1.8, 0.23), "#563f32")
+		block(island, Vector3(x, 1.5, 0.20), Vector3(0.18, 1.6, 0.18), "#684d38")
+		block(island, Vector3(x, 2.48, 0.20), Vector3.ONE * 0.37, "#ffd189", 1.1)
+
+func house(parent: Node3D, base: Vector3, scale_factor: float, roof: String) -> void:
+	var building := Node3D.new()
+	building.position = base
+	building.scale = Vector3.ONE * scale_factor
+	parent.add_child(building)
+	block(building, Vector3(0, 1.23, 0), Vector3(4.6, 2.46, 3.5), "#d9b986")
+	var points: Array[Vector3] = [
+		Vector3(-2.6, 2.32, -2), Vector3(2.6, 2.32, -2), Vector3(0, 4.02, -2),
+		Vector3(-2.6, 2.32, 2), Vector3(2.6, 2.32, 2), Vector3(0, 4.02, 2)]
+	facets(building, points, PackedInt32Array([0,1,2,3,5,4,0,2,5,0,5,3,1,4,5,1,5,2]), roof)
+	for x in [-1.35, 1.35]:
+		block(building, Vector3(x, 1.40, 1.78), Vector3(0.54, 0.68, 0.10), "#ffcf88", 0.82)
+	block(building, Vector3(0, 0.88, 1.77), Vector3(0.71, 1.75, 0.08), "#7b543f")
+
+func build_boat() -> void:
+	boat = Node3D.new()
+	boat.position = at({"x":0.49,"y":0.83})
+	add_child(boat)
+	float_body = Node3D.new()
+	boat.add_child(float_body)
+	var points: Array[Vector3] = [
+		Vector3(-1.7, 0.1, -0.69), Vector3(0.7, 0.1, -0.84), Vector3(2.15, 0.3, 0),
+		Vector3(0.7, 0.1, 0.84), Vector3(-1.7, 0.1, 0.69),
+		Vector3(-1.48, -0.48, -0.51), Vector3(0.8, -0.40, -0.56),
+		Vector3(1.77, -0.26, 0), Vector3(0.8, -0.40, 0.56), Vector3(-1.48, -0.48, 0.51)]
+	var sides := PackedInt32Array()
+	for i in 5:
+		var j := (i + 1) % 5
+		sides.append_array(PackedInt32Array([i, j+5, j, i, i+5, j+5]))
+	facets(float_body, points, sides, "#ad6551")
+	facets(float_body, points, PackedInt32Array([0,1,2,0,2,3,0,3,4]), "#9d8667")
+	block(float_body, Vector3(-0.57, 0.65, 0), Vector3(1.29, 1.10, 1.26), "#e1c59b")
+	block(float_body, Vector3(-0.58, 1.23, 0), Vector3(1.49, 0.17, 1.44), "#46736a")
+	for side in [-1.0, 1.0]:
+		block(float_body, Vector3(-0.26, 0.77, 0.638 * side), Vector3(0.47, 0.43, 0.022), "#ffc980", 0.9)
+	block(float_body, Vector3(-1.226, 0.76, 0), Vector3(0.024, 0.38, 0.77), "#ffcf86", 0.9)
+	block(float_body, Vector3(-0.99, 1.55, 0.39), Vector3(0.16, 0.59, 0.18), "#493e37")
+	block(float_body, Vector3(0.69, 0.30, -0.26), Vector3(0.52, 0.35, 0.46), "#987151")
+	bow_lamp = SpotLight3D.new()
+	bow_lamp.position = Vector3(1.53, 0.71, 0)
+	bow_lamp.rotation_degrees.y = -90
+	bow_lamp.light_color = Color("#ffce82")
+	bow_lamp.light_energy = 2.0
+	bow_lamp.spot_range = 34
+	bow_lamp.spot_angle = 27
+	float_body.add_child(bow_lamp)
+
+func build_pickups() -> void:
+	for item in data.supplies + data.signals:
+		var holder := Node3D.new()
+		holder.position = at(item)
+		add_child(holder)
+		inventory_nodes[item.id] = holder
+		if item.id.begins_with("wood"):
+			block(holder, Vector3(0, 0.1, 0), Vector3(1.32, 0.75, 0.82), "#a98257")
+			for x in [-0.45,0.45]:
+				block(holder, Vector3(x, 0.47, 0), Vector3(0.14, 0.13, 0.85), "#594b3e")
+		else:
+			cone(holder, Vector3(0, 0.34, 0), 0.62, 0.29, 0.96, "#bd6a54", 6)
+			block(holder, Vector3(0, 1.02, 0), Vector3(0.09, 0.54, 0.09), "#756b57")
+			block(holder, Vector3(0, 1.43, 0), Vector3.ONE * 0.32, "#ffc476", 1.4)
+
+func build_wildlife() -> void:
+	for creature in data.wildlife:
+		var animal := Node3D.new()
+		add_child(animal)
+		animal_nodes[creature.id] = animal
+		var tint := "#e59059" if creature.id == "phoenix" else "#80c6c8"
+		var body := SphereMesh.new()
+		body.radius = 0.6
+		body.height = 1.2
+		body.radial_segments = 8
+		body.rings = 4
+		var hull := model(animal, body, Vector3.ZERO, tint, 0.22, 0.36)
+		hull.scale = Vector3(4.8, 0.56, 1.0) if creature.id == "whale" else Vector3(1.45, 0.37, 0.65)
+		for side in [-1.0, 1.0]:
+			var wing := Node3D.new()
+			wing.name = "Left" if side < 0 else "Right"
+			animal.add_child(wing)
+			var wing_color := "#f6b768" if creature.id == "phoenix" else "#9ccfcb"
+			var start := -2.0 if creature.id == "whale" else 0.0
+			var points: Array[Vector3] = [Vector3(start+0.35, 0.04, 0), Vector3(start-0.62,0,side*2.2),
+				Vector3(start-1.05,-0.05,side*1.17), Vector3(start-0.75,0,0)]
+			facets(wing,points,PackedInt32Array([0,1,2,0,2,3,2,1,0,3,2,0]),wing_color)
+		if creature.id == "whale":
+			for i in 6:
+				block(animal,Vector3(-1.51+i*0.61,0.26,sin(i*1.8)*0.32),Vector3.ONE*0.14,"#b9ffeb",2.0)
+
+func update_lamps() -> void:
+	var lit: bool = state.chapter >= 4 and not (film.get("port", -1) == 3 and film.get("line", 0) == 0)
+	beacon.material_override = material("#ffd079", 0.2, 2.0) if lit else material("#46534c")
+	beam.visible = lit
+	bow_lamp.visible = state.installed.has("lamp")
+
+func wave(point: Vector3) -> float:
+	return sin(point.x * 0.29 + point.z * 0.18 - time * 1.9) * 0.25 + sin(-point.x * 0.41 + point.z * 0.31 + time * 1.52) * 0.13
+
+func forward(yaw: float) -> Vector3:
+	return Vector3(cos(yaw), 0, sin(yaw))
+
+func sea_dist(point: Dictionary) -> float:
+	return at(point).distance_to(boat.position)
+
+func can_sail(point: Vector3) -> bool:
+	if not LIMITS.has_point(Vector2(point.x, point.z)):
+		return false
+	for port in ports:
+		var center := at(port) - Vector3(0,0,10)
+		var offset := point - center
+		var old_offset := boat.position - center
+		var depth := Vector2(offset.x / 14.2, offset.z / 8.1).length_squared()
+		if depth < 1.0 and depth <= Vector2(old_offset.x / 14.2, old_offset.z / 8.1).length_squared():
+			return false
+	return true
+
+func _physics_process(delta: float) -> void:
+	if hud == null:
+		return
+	time += delta
+	var paused: bool = not film.is_empty() or hud.modal_open()
+	if not paused:
+		state.clock = fposmod(state.clock + delta * 0.075, 24.0)
+		var steering: Vector2 = hud.helm
+		steering.x += float(Input.is_physical_key_pressed(KEY_D) or Input.is_physical_key_pressed(KEY_RIGHT))
+		steering.x -= float(Input.is_physical_key_pressed(KEY_A) or Input.is_physical_key_pressed(KEY_LEFT))
+		steering.y += float(Input.is_physical_key_pressed(KEY_S) or Input.is_physical_key_pressed(KEY_DOWN))
+		steering.y -= float(Input.is_physical_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_UP))
+		steering = steering.limit_length()
+		var turn_rate := 2.27 if state.installed.has("rudder") else 1.62
+		heading = wrapf(heading + steering.x * delta * turn_rate, -PI, PI)
+		var top_speed := 35.0 if not state.installed.has("engine") else 47.0
+		var desired := -steering.y * (top_speed if steering.y < 0.0 else 12.0)
+		speed = lerpf(speed, desired, 1.0 - exp(-delta * 3.5))
+		var path := forward(heading) * speed * delta
+		chasing = path.length() > 0.012 and can_sail(boat.position + path)
+		if chasing:
+			boat.position += path
+		if steering.length() > 0.08 and not hud.looking:
+			orbit *= exp(-delta * 3.2)
+		handle_pickups()
+		save_timer += delta
+		if save_timer > 12:
+			save_timer = 0
+			save_game()
+	else:
+		chasing = false
+		speed = 0.0
+	var direction := forward(heading)
+	var side := Vector3(-direction.z, 0, direction.x)
+	var front := wave(boat.position + direction * 1.8)
+	var stern := wave(boat.position - direction * 1.55)
+	var port_wave := wave(boat.position + side * 0.75)
+	var starboard := wave(boat.position - side * 0.75)
+	boat.rotation.y = -heading
+	float_body.position.y = (front + stern + port_wave + starboard) * 0.25 + 0.1
+	float_body.rotation.z = (front - stern) * 0.21
+	float_body.rotation.x = (port_wave - starboard) * 0.24
+	var sun := sin((state.clock - 6.0) * TAU / 24.0)
+	var night := clampf((0.26 - sun) / 0.54, 0, 1)
+	var sunset := maxf(0, 1.0 - absf(sun) * 3.0)
+	var air := Color("#6e9690").lerp(Color("#29384f"), night).lerp(Color("#ba8063"), sunset * 0.43)
+	var next_sky := Vector2(night, sunset)
+	if last_sky.distance_squared_to(next_sky) > 0.0009:
+		last_sky = next_sky
+		sky_material.set_shader_parameter("night", night)
+		sky_material.set_shader_parameter("sunset", sunset)
+	environment.fog_light_color = air
+	environment.fog_density = lerpf(0.008, 0.025, night)
+	environment.ambient_light_energy = lerpf(0.82, 0.46, night)
+	lighting.light_energy = lerpf(1.18, 0.2, night)
+	lighting.light_color = Color("#fff2d4").lerp(Color("#eca277"), sunset * 0.63).lerp(Color("#86a1d1"),night * 0.79)
+	lighting.rotation_degrees.x = -24.0 - 39 * maxf(sun, 0)
+	beam.rotation = Vector3(-0.18, time * 0.52, 0)
+	water_geometry.position = boat.position
+	sea_material.set_shader_parameter("clock", time)
+	sea_material.set_shader_parameter("darkness", night)
+	sea_material.set_shader_parameter("boat_position", Vector2(boat.position.x, boat.position.z))
+	sea_material.set_shader_parameter("heading", Vector2(direction.x, direction.z) * (-1.0 if speed < 0 else 1.0))
+	sea_material.set_shader_parameter("wake", clampf(absf(speed) / 20.0,0,1) if chasing else 0.0)
+	update_camera(delta)
+	var nearest_shore := Vector2(3000, 3000)
+	var shore_distance := 73.0 * 73.0
+	for site in ports:
+		var point := at(site) - Vector3(0, 0, 10)
+		var camera_distance := camera.position.distance_squared_to(point)
+		if camera_distance < shore_distance:
+			shore_distance = camera_distance
+			nearest_shore = Vector2(point.x,point.z)
+	sea_material.set_shader_parameter("shore", nearest_shore)
+	update_wildlife(delta, paused)
+	clock_timer += delta
+	if clock_timer > 0.09:
+		clock_timer = 0
+		hud.refresh()
+
+func update_camera(delta: float) -> void:
+	if not film.is_empty():
+		film.elapsed += delta
+		var line: int = film.line
+		var site: int = film.port
+		var target := boat.position if site < 0 else at(ports[site]) - Vector3(0,-2.8,7)
+		var distance := 12.5 if site < 0 else (47.0 if site == 3 else 33.0)
+		var yaw := heading + 2.34 + line * 0.61 if site < 0 else 1.27 + line * 0.51
+		yaw += float(film.elapsed) * 0.047
+		camera.position = target + forward(yaw) * distance + Vector3(0,5.7 + line * 1.45,0)
+		camera.look_at(target + Vector3.UP * (4.1 if site == 3 else 0.85))
+		return
+	camera_heading = lerp_angle(camera_heading, heading + orbit, 1.0-exp(-delta*5.1))
+	var direction := forward(camera_heading)
+	var distance := 8.5 if can_sail(boat.position - direction * 8.5) else 5.3
+	var desired := boat.position - direction * distance + Vector3.UP * 3.2
+	camera.position = camera.position.lerp(desired, 1.0-exp(-delta*8.3))
+	camera.look_at(boat.position + direction * 3.0 + Vector3.UP * 1.28)
+
+func handle_pickups() -> void:
+	for item in data.supplies:
+		var holder: Node3D = inventory_nodes[item.id]
+		holder.visible = not state.collected.has(item.id)
+		if holder.visible and sea_dist(item) < 4.7:
+			state.collected.append(item.id)
+			state.wood += int(item.count)
+			holder.hide()
+			if state.target == item.id:
+				state.target = "mail"
+			hud.notice("Madeira recolhida · +%d" % int(item.count))
+			save_game()
+		holder.position.y = wave(holder.position)
+	for transmission in data.signals:
+		var holder: Node3D = inventory_nodes[transmission.id]
+		holder.visible = state.legend == 1 and not state.heard.has(transmission.id)
+		holder.position.y = wave(holder.position)
+
+func update_wildlife(delta: float, paused: bool) -> void:
+	for creature in data.wildlife:
+		var animal: Node3D = animal_nodes[creature.id]
+		var start: float = creature.window[0]
+		var end: float = creature.window[1]
+		var here: bool = state.clock >= start and state.clock < end if start < end else state.clock >= start or state.clock < end
+		animal.visible = here and sea_dist(creature) < 112
+		if not animal.visible:
+			wildlife_dwell[creature.id] = 0
+			continue
+		var offset := forward(time * 0.46) * 7.0
+		var loft := (4.1 + sin(time * 1.9)) if creature.id == "phoenix" else sin(time * 1.15) * 0.4
+		animal.position = at(creature) + offset + Vector3.UP * loft
+		animal.rotation.y = -time * 0.46 - PI/2.0
+		var strength := 0.65 if creature.id == "phoenix" else 0.24
+		animal.get_node("Left").rotation.x = sin(time * 6.4) * strength
+		animal.get_node("Right").rotation.x = -sin(time * 6.4) * strength
+		if paused or sea_dist(creature) > 49 or camera.is_position_behind(animal.position) or not camera.is_position_in_frustum(animal.position):
+			wildlife_dwell[creature.id] = 0
+			continue
+		if state.sighted.has(creature.id):
+			continue
+		wildlife_dwell[creature.id] = wildlife_dwell.get(creature.id, 0.0) + delta
+		if wildlife_dwell[creature.id] >= 0.75:
+			state.sighted[creature.id] = state.clock
+			if state.target == creature.id:
+				state.target = "mail"
+			hud.notice("Avistamento registrado · " + creature.name)
+			save_game()
+
+func waypoint() -> Dictionary:
+	var target: String = state.target
+	if target == "mail":
+		return ports[state.chapter] if state.chapter < 4 else {}
+	if target.begins_with("port"):
+		return ports[int(target.trim_prefix("port"))]
+	for item in data.supplies + data.signals + data.wildlife:
+		if item.id == target:
+			return item
+	return {}
+
+func nearby() -> Dictionary:
+	if state.chapter < 4 and sea_dist(ports[state.chapter]) < 6.1:
+		return {"label":"Entregar carta","port":state.chapter,"story":true}
+	if state.legend == 1:
+		for transmission in data.signals:
+			if not state.heard.has(transmission.id) and sea_dist(transmission) < 6.0:
+				return {"label":"Ouvir boia","transmission":transmission}
+	for i in ports.size():
+		if sea_dist(ports[i]) < 6.1:
+			return {"label":"Atracar","port":i}
+	return {}
+
+func interact() -> void:
+	if hud.modal_open() or not film.is_empty():
+		return
+	var action := nearby()
+	if action.is_empty():
+		return
+	if action.get("story", false):
+		var index: int = action.port
+		state.chapter += 1
+		save_game()
+		start_film(ports[index].title, data.storyScenes[index], index, "CARTA %d DE 4" % state.chapter)
+	elif action.has("transmission"):
+		var transmission: Dictionary = action.transmission
+		state.heard.append(transmission.id)
+		state.target = "port6"
+		for candidate in data.signals:
+			if not state.heard.has(candidate.id):
+				state.target = candidate.id
+				break
+		hud.message("TRANSMISSÃO %d DE 3" % state.heard.size(), transmission.name, transmission.clue)
+		save_game()
+	else:
+		hud.open_port(action.port)
+
+func start_film(title: String, lines: Array, port: int, label: String) -> void:
+	speed = 0.0
+	film = {"title":title,"lines":lines,"port":port,"line":0,"label":label,"elapsed":0.0}
+	update_lamps()
+	hud.show_film()
+
+func advance_film(skip: bool = false) -> void:
+	if film.is_empty():
+		return
+	if not skip and film.line + 1 < film.lines.size():
+		film.line += 1
+		film.elapsed = 0.0
+		update_lamps()
+		hud.show_film()
+		return
+	if film.port == -1:
+		state.intro = true
+	film.clear()
+	update_lamps()
+	hud.close_film()
+	camera_heading = heading
+	camera.position = boat.position - forward(heading)*8.5 + Vector3.UP*3.2
+	save_game()
+
+func mark(id: String) -> void:
+	state.target = id
+	hud.close_modal()
+	hud.refresh()
+	save_game()
+
+func rest() -> void:
+	state.clock = 6.5
+	hud.close_modal()
+	hud.notice("Amanheceu no Arquipélago do Vidro")
+	save_game()
+
+func restore() -> void:
+	if not FileAccess.file_exists(SAVE_PATH):
+		return
+	var saved: Variant = JSON.parse_string(FileAccess.get_file_as_string(SAVE_PATH))
+	if not saved is Dictionary:
+		return
+	var memory: Dictionary = saved.get("state", {})
+	for key in state:
+		if memory.has(key):
+			state[key] = memory[key]
+	state.chapter = clampi(int(state.chapter), 0, 4)
+	var stored: Array = saved.get("boat", [])
+	if stored.size() == 2 and LIMITS.has_point(Vector2(float(stored[0]), float(stored[1]))):
+		boat.position = Vector3(stored[0], 0, stored[1])
+	heading = float(saved.get("heading", heading))
+	camera_heading = heading
+
+func save_game() -> void:
+	var file := FileAccess.open(SAVE_PATH + ".next", FileAccess.WRITE)
+	if file == null:
+		return
+	file.store_string(JSON.stringify({"state":state,"boat":[boat.position.x,boat.position.z],"heading":heading}))
+	file.close()
+	DirAccess.rename_absolute(SAVE_PATH + ".next", SAVE_PATH)
+
+func _notification(what: int) -> void:
+	if (what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_WM_CLOSE_REQUEST) and boat != null:
+		save_game()

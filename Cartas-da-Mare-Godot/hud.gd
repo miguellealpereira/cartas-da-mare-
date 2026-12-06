@@ -1,0 +1,416 @@
+extends CanvasLayer
+
+const INK = Color("#12282b")
+const GOLD = Color("#e9c48d")
+const CREAM = Color("#f8e4bd")
+const PAPER = Color("#ecdfbf")
+const BROWN = Color("#44352a")
+const MENU = ["Missões", "Fauna", "Rotas", "Porão"]
+
+var game: Node3D
+var helm := Vector2.ZERO
+var looking := false
+var touch := -1
+var orbit_touch := -1
+var layout: Control
+var navigation: Control
+var book_backdrop: ColorRect
+var card: PanelContainer
+var content: VBoxContainer
+var film_card: PanelContainer
+var film_content: VBoxContainer
+var clock_label: Label
+var title_label: Label
+var route_label: Label
+var notice_label: Label
+var dock_button: Button
+var wheel: Panel
+var knob: Panel
+var notice_token := 0
+var page := 0
+var species := 0
+
+func _ready() -> void:
+	layout = Control.new()
+	layout.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	layout.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layout.theme = Theme.new()
+	layout.theme.default_font_size = 20
+	add_child(layout)
+	navigation = Control.new()
+	navigation.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layout.add_child(navigation)
+	navigation.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
+	var header := PanelContainer.new()
+	header.add_theme_stylebox_override("panel", style(INK, 0, 14))
+	navigation.add_child(header)
+	place(header, 0, 0, 1, 0, 0, 0, 0, 72)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 18)
+	header.add_child(row)
+	title_label = label("Cartas da Maré", 27, CREAM)
+	row.add_child(title_label)
+	route_label = label("", 18, GOLD)
+	route_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	route_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(route_label)
+	clock_label = label("", 16, CREAM)
+	row.add_child(clock_label)
+	action(row, "Diário", open_journal)
+
+	wheel = Panel.new()
+	wheel.add_theme_stylebox_override("panel", style(Color("#234143e8"), 90, 0, GOLD))
+	wheel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	navigation.add_child(wheel)
+	place(wheel, 0, 1, 0, 1, 25, -139, 145, -19)
+	knob = Panel.new()
+	knob.add_theme_stylebox_override("panel", style(Color("#b98958"), 90, 0, CREAM))
+	knob.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	wheel.add_child(knob)
+	knob.size = Vector2(49,49)
+	release_helm()
+
+	dock_button = action(navigation, "Aproxime-se", game.interact)
+	place(dock_button, 1, 1, 1, 1, -218, -77, -20, -20)
+	notice_label = label("", 18, CREAM)
+	notice_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	navigation.add_child(notice_label)
+	place(notice_label, 0.2, 0.15, 0.8, 0.15, 0, 0, 0, 46)
+
+	book_backdrop = ColorRect.new()
+	book_backdrop.color = Color("#07181bcc")
+	layout.add_child(book_backdrop)
+	book_backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	card = PanelContainer.new()
+	book_backdrop.add_child(card)
+	place(card, 0.18, 0.07, 0.82, 0.93, 0, 0, 0, 0)
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	card.add_child(scroll)
+	content = VBoxContainer.new()
+	content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	content.add_theme_constant_override("separation", 9)
+	scroll.add_child(content)
+	book_backdrop.hide()
+
+	film_card = PanelContainer.new()
+	film_card.add_theme_stylebox_override("panel", style(INK, 8, 18, GOLD))
+	layout.add_child(film_card)
+	place(film_card, 0.17, 1, 0.83, 1, 0, -197, 0, -18)
+	film_content = VBoxContainer.new()
+	film_content.add_theme_constant_override("separation", 7)
+	film_card.add_child(film_content)
+	film_card.hide()
+	refresh()
+
+func place(control: Control, left: float, top: float, right: float, bottom: float, x1: float, y1: float, x2: float, y2: float) -> void:
+	control.anchor_left = left
+	control.anchor_top = top
+	control.anchor_right = right
+	control.anchor_bottom = bottom
+	control.offset_left = x1
+	control.offset_top = y1
+	control.offset_right = x2
+	control.offset_bottom = y2
+
+func style(fill: Color, corner: int, pad: float, border: Color = Color.TRANSPARENT) -> StyleBoxFlat:
+	var skin := StyleBoxFlat.new()
+	skin.bg_color = fill
+	skin.set_corner_radius_all(corner)
+	skin.set_border_width_all(1)
+	skin.border_color = border
+	for side in [SIDE_LEFT,SIDE_RIGHT,SIDE_TOP,SIDE_BOTTOM]:
+		skin.set_content_margin(side, pad)
+	return skin
+
+func label(text: String, size: int, color: Color) -> Label:
+	var entry := Label.new()
+	entry.text = text
+	entry.add_theme_font_size_override("font_size", size)
+	entry.add_theme_color_override("font_color", color)
+	entry.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return entry
+
+func paragraph(parent: Container, text: String, color: Color = BROWN) -> void:
+	var entry := label(text, 18, color)
+	entry.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	parent.add_child(entry)
+
+func action(parent: Control, text: String, callback: Callable) -> Button:
+	var button := Button.new()
+	button.text = text
+	button.custom_minimum_size = Vector2(0, 42)
+	button.add_theme_font_size_override("font_size", 17)
+	button.add_theme_color_override("font_color", BROWN)
+	button.add_theme_color_override("font_hover_color", BROWN)
+	button.add_theme_color_override("font_pressed_color", BROWN)
+	button.add_theme_color_override("font_disabled_color", CREAM)
+	button.add_theme_stylebox_override("normal", style(GOLD, 6, 10))
+	button.add_theme_stylebox_override("hover", style(Color("#ffe0a9"), 6, 10))
+	button.add_theme_stylebox_override("pressed", style(Color("#bf965d"), 6, 10))
+	button.add_theme_stylebox_override("disabled", style(Color("#30484a"), 6, 10))
+	button.pressed.connect(callback)
+	parent.add_child(button)
+	return button
+
+func clear_children(parent: Node) -> void:
+	for node in parent.get_children():
+		parent.remove_child(node)
+		node.queue_free()
+
+func refresh() -> void:
+	var goal: Dictionary = game.waypoint()
+	var suffix := "Mar aberto"
+	if not goal.is_empty():
+		var target: Vector3 = game.at(goal) - game.boat.position
+		var bearing := atan2(target.z, target.x)
+		var rotation := wrapf(bearing - game.camera_heading, -PI, PI)
+		var pointers := ["↑","↗","→","↘","↓","↙","←","↖"]
+		var index := posmod(roundi(rotation / (PI / 4.0)), 8)
+		suffix = "%s  %s · %d m" % [pointers[index], goal.name, roundi(target.length())]
+	route_label.text = suffix
+	var hour := floori(game.state.clock)
+	var phase := "Noite" if hour < 6 or hour >= 20 else ("Entardecer" if hour >= 17 else "Dia")
+	clock_label.text = "%s  %02d:%02d" % [phase, hour, floori(fmod(game.state.clock,1.0)*4)*15]
+	var action_data: Dictionary = game.nearby()
+	dock_button.disabled = action_data.is_empty()
+	dock_button.text = action_data.get("label", "Aproxime-se")
+
+func notice(text: String) -> void:
+	notice_label.text = text
+	notice_token += 1
+	var token := notice_token
+	get_tree().create_timer(3.4).timeout.connect(func():
+		if notice_token == token:
+			notice_label.text = "")
+
+func modal_open() -> bool:
+	return book_backdrop.visible
+
+func close_modal() -> void:
+	book_backdrop.hide()
+
+func release_helm() -> void:
+	touch = -1
+	helm = Vector2.ZERO
+	knob.position = (wheel.size-knob.size)*0.5
+
+func stop_controls() -> void:
+	release_helm()
+	orbit_touch = -1
+	looking = false
+
+func open_panel(kicker: String, title: String) -> void:
+	stop_controls()
+	clear_children(content)
+	card.add_theme_stylebox_override("panel", style(PAPER, 12, 22, Color("#a47c55")))
+	book_backdrop.show()
+	var header := HBoxContainer.new()
+	content.add_child(header)
+	var texts := VBoxContainer.new()
+	texts.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	header.add_child(texts)
+	texts.add_child(label(kicker, 13, Color("#7b5539")))
+	texts.add_child(label(title, 29, BROWN))
+	action(header,"Voltar",close_modal)
+	(content.get_parent() as ScrollContainer).set_deferred("scroll_vertical",0)
+
+func message(kicker: String, title: String, text: String) -> void:
+	open_panel(kicker,title)
+	paragraph(content,text)
+
+func show_film() -> void:
+	stop_controls()
+	navigation.hide()
+	film_card.show()
+	clear_children(film_content)
+	film_content.add_child(label(game.film.label, 13, GOLD))
+	film_content.add_child(label(game.film.title, 26, CREAM))
+	paragraph(film_content,game.film.lines[game.film.line],CREAM)
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_END
+	film_content.add_child(row)
+	action(row,"Pular cena",game.advance_film.bind(true))
+	action(row,"Continuar" if game.film.line + 1 < game.film.lines.size() else "Voltar ao mar",game.advance_film)
+
+func close_film() -> void:
+	film_card.hide()
+	navigation.show()
+
+func open_journal() -> void:
+	open_panel("CADERNO DE NAVEGAÇÃO","Diário de bordo")
+	var tabs := HBoxContainer.new()
+	content.add_child(tabs)
+	for i in MENU.size():
+		var tab: Button = action(tabs,MENU[i],change_page.bind(i))
+		tab.disabled = i == page
+	match page:
+		0:
+			section("Cartas da Maré · %d/4" % game.state.chapter, "O Farol do Vidro voltou a acender." if game.state.chapter >= 4 else "Próxima entrega em " + game.ports[game.state.chapter].name + ".")
+			if game.state.chapter < 4:
+				action(content,"Marcar próxima carta",game.mark.bind("mail"))
+			var orchard: int = game.state.orchard
+			section("Uma muda para Iara", ["Amália tem um pedido na Ilha do Pomar.","Leve a muda ao Porto da Linha.","Iara plantou a laranjeira."][orchard])
+			if orchard < 2:
+				action(content,"Marcar entrega da muda",game.mark.bind("port0" if orchard else "port5"))
+			var legend: int = game.state.legend
+			section("Triângulo das Bermudas", ["Fale com Celina na Estação do Sal.","Transmissões ouvidas: %d/3. Retorne à estação após a terceira gravação." % game.state.heard.size(),"O Aurora abrigou-se atrás de um recife durante a neblina."][legend])
+			if legend < 2:
+				var next := "port6"
+				if legend == 1:
+					for transmission in game.data.signals:
+						if not game.state.heard.has(transmission.id):
+							next = transmission.id
+							break
+				action(content,"Marcar etapa da investigação",game.mark.bind(next))
+			for i in range(int(game.state.chapter)):
+				section(game.ports[i].title,game.ports[i].text)
+			for transmission in game.data.signals:
+				if game.state.heard.has(transmission.id):
+					section(transmission.name,transmission.clue)
+		1:
+			var creature: Dictionary = game.data.wildlife[species]
+			section("Página %d de %d · %d avistadas" % [species+1,game.data.wildlife.size(),game.state.sighted.size()],creature.name)
+			paragraph(content,creature.hint)
+			if game.state.sighted.has(creature.id):
+				var hour: float = game.state.sighted[creature.id]
+				section("Observada às %02d:%02d" % [floori(hour),floori(fmod(hour,1.0)*60)],creature.text)
+			else:
+				paragraph(content,"Mantenha a espécie no campo de visão para registrar o encontro.")
+				action(content,"Marcar área no mapa",game.mark.bind(creature.id))
+			var pages := HBoxContainer.new()
+			content.add_child(pages)
+			action(pages,"← Anterior",change_species.bind(-1)).disabled = species == 0
+			action(pages,"Próxima →",change_species.bind(1)).disabled = species == game.data.wildlife.size()-1
+		2:
+			for i in game.ports.size():
+				action(content,game.ports[i].name,game.mark.bind("port%d" % i))
+		3:
+			section("Madeira",str(game.state.wood))
+			for upgrade in game.data.upgrades:
+				if game.state.installed.has(upgrade.id):
+					section(upgrade.name,upgrade.text)
+			if game.state.orchard == 1:
+				section("Carga de missão","Uma muda de laranjeira.")
+			var closest: Dictionary = {}
+			for item in game.data.supplies:
+				if not game.state.collected.has(item.id) and (closest.is_empty() or game.sea_dist(item)<game.sea_dist(closest)):
+					closest = item
+			if not closest.is_empty():
+				action(content,"Marcar madeira mais próxima",game.mark.bind(closest.id))
+
+func section(title: String, body: String) -> void:
+	content.add_child(label(title,21,BROWN))
+	paragraph(content,body)
+
+func change_page(index: int) -> void:
+	page = index
+	open_journal()
+
+func change_species(direction: int) -> void:
+	species += direction
+	open_journal()
+
+func open_port(index: int) -> void:
+	var site: Dictionary = game.ports[index]
+	open_panel("CAIS",site.name)
+	match site.kind:
+		"workshop":
+			paragraph(content,"Madeira no porão: %d. Recolha mais passando perto de caixotes à deriva." % game.state.wood)
+			for item in game.data.upgrades:
+				section(item.name,item.text)
+				var installed: bool = game.state.installed.has(item.id)
+				action(content,"Já instalado" if installed else "Instalar · %d madeira" % int(item.cost),install.bind(index,item)).disabled = installed or game.state.wood < item.cost
+		"orchard":
+			paragraph(content,["Amália guarda uma muda de laranjeira. “Leve-a à Iara? Ela ainda faz bolo todo domingo, mesmo depois que a árvore dela secou.”","A muda está a bordo. Iara espera no Porto da Linha.","Amália lê o bilhete de Iara. “Já fez planos para o primeiro bolo?”"][int(game.state.orchard)])
+			if game.state.orchard == 0:
+				action(content,"Levar a muda",accept_mission.bind("orchard","port0"))
+		"home":
+			if game.state.orchard == 1:
+				game.state.orchard = 2
+				game.state.wood += 2
+				game.state.target = "mail"
+				game.save_game()
+				paragraph(content,"Iara puxa uma cadeira para perto da muda. “Dá tempo de aprender a regar.” Ela entrega duas tábuas do antigo canteiro.")
+			else:
+				paragraph(content,"Dona Iara deixa uma chaleira no fogo enquanto o barco descansa no cais.")
+		"radio":
+			if game.state.legend == 0:
+				paragraph(content,"Celina abre três cartas náuticas. “O Aurora sumiu do rádio por uma noite e virou nossa lenda do Triângulo das Bermudas. Três boias guardam as últimas transmissões. Quer ouvir o que ficou de fora?”")
+				action(content,"Investigar os sinais",accept_mission.bind("legend","signal0"))
+			elif game.state.legend == 1 and game.state.heard.size() == game.data.signals.size():
+				game.state.legend = 2
+				game.state.wood += 3
+				game.state.target = "mail"
+				game.save_game()
+				paragraph(content,"Celina põe as fitas em ordem. O Aurora passou a noite abrigado atrás de um recife. Na fita final, alguém serve café. “Se disserem que o mar nos engoliu, peçam que devolva as canecas.” Celina oferece três tábuas de cedro.")
+			elif game.state.legend == 1:
+				paragraph(content,"%d/3 gravações guardadas. Volte quando ouvir as três boias." % game.state.heard.size())
+			else:
+				paragraph(content,"Celina deixou uma cópia das gravações no diário.")
+		_:
+			paragraph(content,"O barco descansa ao lado do cais.")
+	action(content,"Descansar até amanhecer",game.rest)
+
+func install(index: int, upgrade: Dictionary) -> void:
+	if game.state.installed.has(upgrade.id) or game.state.wood < upgrade.cost:
+		return
+	game.state.wood -= int(upgrade.cost)
+	game.state.installed.append(upgrade.id)
+	game.update_lamps()
+	game.save_game()
+	open_port(index)
+
+func accept_mission(key: String, target: String) -> void:
+	game.state[key] = 1
+	game.mark(target)
+
+func steer_at(position: Vector2) -> void:
+	var center := wheel.get_global_rect().get_center()
+	helm = ((position-center) / 39.0).limit_length()
+	knob.position = (wheel.size-knob.size)*0.5 + helm*30.0
+
+func _input(event: InputEvent) -> void:
+	if event.is_action_pressed("ui_cancel"):
+		if not game.film.is_empty():
+			game.advance_film(true)
+			get_viewport().set_input_as_handled()
+		elif modal_open():
+			close_modal()
+			get_viewport().set_input_as_handled()
+		return
+	if modal_open() or not game.film.is_empty():
+		return
+	if event is InputEventScreenTouch:
+		if event.pressed and not event.canceled and touch == -1 and wheel.get_global_rect().has_point(event.position):
+			touch = event.index
+			steer_at(event.position)
+			get_viewport().set_input_as_handled()
+		elif (not event.pressed or event.canceled) and event.index == touch:
+			release_helm()
+			get_viewport().set_input_as_handled()
+		elif event.pressed and event.position.y > 72 and event.position.y < layout.size.y - 86 and orbit_touch == -1:
+			orbit_touch = event.index
+			looking = true
+		elif not event.pressed and event.index == orbit_touch:
+			orbit_touch = -1
+			looking = false
+	elif event is InputEventScreenDrag:
+		if event.index == touch:
+			steer_at(event.position)
+			get_viewport().set_input_as_handled()
+		elif event.index == orbit_touch:
+			game.orbit = wrapf(game.orbit - event.relative.x*0.008,-PI,PI)
+	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and not OS.has_feature("mobile"):
+		if event.pressed and wheel.get_global_rect().has_point(event.position):
+			touch = -2
+			steer_at(event.position)
+			get_viewport().set_input_as_handled()
+		elif not event.pressed and touch == -2:
+			release_helm()
+	elif event is InputEventMouseMotion and not OS.has_feature("mobile"):
+		if touch == -2:
+			steer_at(event.position)
+		elif event.button_mask == MOUSE_BUTTON_MASK_RIGHT:
+			game.orbit = wrapf(game.orbit - event.relative.x*0.008,-PI,PI)

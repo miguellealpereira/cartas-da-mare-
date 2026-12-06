@@ -1,0 +1,230 @@
+{
+  "ports": [
+    {
+      "name": "Porto da Linha",
+      "x": 0.22,
+      "y": 0.67,
+      "roof": "#ad5d49",
+      "title": "A carta dentro do casaco",
+      "text": "Dona Iara costura o rasgo da sua bolsa de correio enquanto lê o envelope. Reconhece a letra de Lídia, a faroleira.\n\n“Ela deixou esta carta no meu casaco na última vez que a vi. Pediu que eu levasse uma lente ao Estaleiro das Conchas. Achei que fosse um conserto qualquer.”\n\nIara embrulha a lente num pano de prato e escreve o endereço. “Diga ao Bento que pode reclamar do atraso quando eu o vir.”",
+      "kind": "home"
+    },
+    {
+      "name": "Estaleiro das Conchas",
+      "x": 0.75,
+      "y": 0.66,
+      "roof": "#90794d",
+      "title": "O som do vidro",
+      "text": "Bento ergue a lente contra a janela. Três pequenas bolhas formam uma linha perto da borda.\n\n“Minha mãe fazia essas bolhas de propósito. Quando a luz passava, dava para contar três piscadas. Era o jeito dela dizer que tinha chegado bem.”\n\nEle embrulha a lente novamente. Faz anos que não fala com Lídia, sua irmã. No verso do seu recibo, escreve: “Posso passar para o café?” A dona da Casa das Lanternas saberá onde encontrá-la.",
+      "kind": "workshop"
+    },
+    {
+      "name": "Casa das Lanternas",
+      "x": 0.32,
+      "y": 0.37,
+      "roof": "#bc784c",
+      "title": "Uma janela acesa",
+      "text": "Lídia abre a porta de avental, com farinha até os cotovelos. Lê o recado do irmão duas vezes.\n\n“Eu mesma apaguei o farol. Comecei a esquecer coisas no escuro da escada. Tive vergonha de pedir ajuda e achei que o Bento ainda estivesse zangado.”\n\nEla guarda o bilhete no bolso. “Leve a lente até o alto. Vou chamar o Bento pelo rádio. Se eu subir devagar e ele carregar o óleo, a gente consegue.”",
+      "kind": "lantern"
+    },
+    {
+      "name": "Farol do Vidro",
+      "x": 0.78,
+      "y": 0.32,
+      "roof": "#9b5548",
+      "title": "Três piscadas",
+      "text": "Bento chega com a lata de óleo e dois copos de café. Você segura a lanterna enquanto os irmãos encaixam a lente no suporte. Na primeira volta, a chama quase se apaga. Lídia ajeita o pavio e pede que vocês olhem pela janela.\n\nLá embaixo, três faixas de luz atravessam a água. Do Porto da Linha, Iara responde com três acenos de lampião.\n\nBento esvazia o segundo copo. “Amanhã posso subir outra vez.” Lídia deixa a chave no parapeito, entre os dois.",
+      "kind": "lighthouse"
+    },
+    {
+      "name": "Doca da Agulha",
+      "x": -0.31,
+      "y": 0.41,
+      "roof": "#567970",
+      "kind": "workshop"
+    },
+    {
+      "name": "Ilha do Pomar",
+      "x": 1.34,
+      "y": 0.29,
+      "roof": "#aa7147",
+      "kind": "orchard"
+    },
+    {
+      "name": "Estação do Sal",
+      "x": 0.54,
+      "y": -0.35,
+      "roof": "#a87569",
+      "kind": "radio"
+    }
+  ],
+  "supplies": [
+    {
+      "x": 0.38,
+      "y": 0.77,
+      "count": 2,
+      "id": "wood0",
+      "name": "Madeira à deriva"
+    },
+    {
+      "x": 0.61,
+      "y": 0.53,
+      "count": 2,
+      "id": "wood1",
+      "name": "Madeira à deriva"
+    },
+    {
+      "x": 0.05,
+      "y": 0.42,
+      "count": 2,
+      "id": "wood2",
+      "name": "Madeira à deriva"
+    },
+    {
+      "x": -0.14,
+      "y": 0.5,
+      "count": 2,
+      "id": "wood3",
+      "name": "Madeira à deriva"
+    },
+    {
+      "x": 1.07,
+      "y": 0.41,
+      "count": 2,
+      "id": "wood4",
+      "name": "Madeira à deriva"
+    },
+    {
+      "x": 0.53,
+      "y": 0.06,
+      "count": 2,
+      "id": "wood5",
+      "name": "Madeira à deriva"
+    },
+    {
+      "x": -0.09,
+      "y": -0.24,
+      "count": 2,
+      "id": "wood6",
+      "name": "Madeira à deriva"
+    },
+    {
+      "x": 1.19,
+      "y": -0.14,
+      "count": 2,
+      "id": "wood7",
+      "name": "Madeira à deriva"
+    }
+  ],
+  "signals": [
+    {
+      "x": -0.34,
+      "y": -0.23,
+      "name": "Boia Oeste",
+      "clue": "“Aqui é o Aurora. O relógio parou às seis. O sino da minha cozinha continua tocando.”",
+      "id": "signal0"
+    },
+    {
+      "x": 0.62,
+      "y": -0.59,
+      "name": "Boia Norte",
+      "clue": "“Se alguém ouvir, anote o rumo do vento. A bússola está girando, mas sentimos cheiro de casca de laranja.”",
+      "id": "signal1"
+    },
+    {
+      "x": 1.34,
+      "y": -0.34,
+      "name": "Boia Leste",
+      "clue": "“Achamos o canal pelo perfume do pomar. Voltemos amanhã para pôr uma boia para quem vier depois.”",
+      "id": "signal2"
+    }
+  ],
+  "upgrades": [
+    {
+      "id": "engine",
+      "name": "Motor de corrente",
+      "cost": 3,
+      "text": "Aumenta a velocidade de avanço."
+    },
+    {
+      "id": "lamp",
+      "name": "Lanterna de proa",
+      "cost": 2,
+      "text": "Abre um cone de luz na neblina."
+    },
+    {
+      "id": "rudder",
+      "name": "Leme reforçado",
+      "cost": 2,
+      "text": "Permite curvas mais rápidas."
+    }
+  ],
+  "wildlife": [
+    {
+      "id": "phoenix",
+      "name": "Fênix-do-mar",
+      "x": 0.39,
+      "y": 0.71,
+      "hint": "Ao entardecer, entre a baía inicial e o Porto da Linha.",
+      "text": "As penas de cobre acendem quando ela raspa as asas na água. Dizem que a primeira faroleira aprendeu com ela a ler as mudanças do vento.",
+      "window": [
+        16,
+        20
+      ]
+    },
+    {
+      "id": "whale",
+      "name": "Baleia-luminosa",
+      "x": 0.56,
+      "y": -0.15,
+      "hint": "À noite, no caminho entre o Farol do Vidro e a Estação do Sal.",
+      "text": "Pequenas luzes azuis deslizam pela pele e se apagam quando a cauda mergulha. O próximo sopro sempre vem de um ponto diferente.",
+      "window": [
+        19,
+        6
+      ]
+    },
+    {
+      "id": "manta",
+      "name": "Raia-de-nácar",
+      "x": 1.12,
+      "y": 0.16,
+      "hint": "De manhã, a oeste da Ilha do Pomar.",
+      "text": "O dorso reflete o céu por um instante antes de ficar transparente. Os pescadores dizem que enxergar suas duas asas dá sorte na volta para casa.",
+      "window": [
+        6,
+        11
+      ]
+    }
+  ],
+  "storyScenes": [
+    [
+      "Iara costura o rasgo da bolsa e reconhece a letra de Lídia.",
+      "Iara · “Leve esta lente ao estaleiro. E diga ao Bento que pode reclamar do atraso quando me vir.”"
+    ],
+    [
+      "Bento vira a lente contra a janela. Três bolhas riscam o vidro.",
+      "Bento · “Minha mãe fazia a luz piscar três vezes. Era o jeito dela dizer que tinha chegado bem.”",
+      "No verso do recibo para Lídia, ele escreve apenas: “Posso passar para o café?”"
+    ],
+    [
+      "Lídia lê o bilhete do irmão duas vezes. Tem farinha até os cotovelos.",
+      "Lídia · “Eu mesma apaguei o farol. Comecei a esquecer coisas na escada. Tive vergonha de pedir ajuda.”",
+      "Ela pega o rádio para chamar Bento. Você leva a lente ao farol."
+    ],
+    [
+      "Você segura a lanterna enquanto Lídia e Bento encaixam a lente.",
+      "Três faixas de luz cruzam a baía. Iara responde do porto com três acenos de lampião.",
+      "Bento · “Amanhã posso subir outra vez.” Lídia deixa a chave entre os dois."
+    ]
+  ],
+  "prologue": {
+    "title": "A primeira travessia",
+    "lines": [
+      "Há onze noites que o farol se apaga antes que alguém aviste terra.",
+      "Esta manhã, a maré deixou uma bolsa no cais. Sal e areia cobriam o fecho.",
+      "Dentro dela, havia uma carta para Dona Iara. Você põe a bolsa no barco e segue as luzes do Porto da Linha."
+    ],
+    "subject": null
+  }
+}
