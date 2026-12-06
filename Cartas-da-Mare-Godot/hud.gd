@@ -18,6 +18,11 @@ var navigation: Control
 var book_backdrop: ColorRect
 var card: PanelContainer
 var content: VBoxContainer
+var harbor_overlay: Control
+var harbor_content: VBoxContainer
+var harbor_name: Label
+var harbor_location: Label
+var harbor_scroll: ScrollContainer
 var film_card: PanelContainer
 var title_menu: VBoxContainer
 var play_button: Button
@@ -97,6 +102,36 @@ func _ready() -> void:
 	content.add_theme_constant_override("separation", 9)
 	scroll.add_child(content)
 	book_backdrop.hide()
+
+	harbor_overlay = Control.new()
+	harbor_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layout.add_child(harbor_overlay)
+	harbor_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var moored := action(harbor_overlay,"Voltar ao barco",close_modal)
+	place(moored,1,0,1,0,-190,19,-20,65)
+	moored.add_theme_stylebox_override("normal",style(Color("#0f2024df"),6,10,Color("#c2ac7c80")))
+	moored.add_theme_color_override("font_color",CREAM)
+	moored.add_theme_color_override("font_focus_color",CREAM)
+	var transcript := PanelContainer.new()
+	transcript.add_theme_stylebox_override("panel",style(Color("#101b21ee"),7,16,Color("#b996626a")))
+	harbor_overlay.add_child(transcript)
+	place(transcript,0.50,1,0.975,1,0,-276,0,-18)
+	var stack := VBoxContainer.new()
+	stack.add_theme_constant_override("separation",5)
+	transcript.add_child(stack)
+	harbor_location = label("",12,GOLD)
+	stack.add_child(harbor_location)
+	harbor_name = label("",25,CREAM)
+	stack.add_child(harbor_name)
+	harbor_scroll = ScrollContainer.new()
+	harbor_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	harbor_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	stack.add_child(harbor_scroll)
+	harbor_content = VBoxContainer.new()
+	harbor_content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	harbor_content.add_theme_constant_override("separation",8)
+	harbor_scroll.add_child(harbor_content)
+	harbor_overlay.hide()
 
 	film_card = PanelContainer.new()
 	film_card.add_theme_stylebox_override("panel", style(INK, 8, 18, GOLD))
@@ -237,10 +272,14 @@ func notice(text: String) -> void:
 			notice_label.text = "")
 
 func modal_open() -> bool:
-	return book_backdrop.visible
+	return book_backdrop.visible or harbor_overlay.visible
 
 func close_modal() -> void:
 	book_backdrop.hide()
+	if harbor_overlay.visible:
+		harbor_overlay.hide()
+		game.leave_dock()
+		navigation.show()
 
 func release_helm() -> void:
 	touch = -1
@@ -253,6 +292,8 @@ func stop_controls() -> void:
 	looking = false
 
 func open_panel(kicker: String, title: String, wide: bool = false) -> void:
+	if harbor_overlay.visible:
+		close_modal()
 	stop_controls()
 	if wide:
 		place(card,0.045,0.055,0.955,0.945,0,0,0,0)
@@ -267,7 +308,13 @@ func open_panel(kicker: String, title: String, wide: bool = false) -> void:
 	texts.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(texts)
 	texts.add_child(label(kicker, 13, Color("#7b5539")))
-	texts.add_child(label(title, 29, BROWN))
+	var heading := label(title,29,BROWN)
+	if wide:
+		var folio := SystemFont.new()
+		folio.font_names = PackedStringArray(["Noto Serif","Liberation Serif","DejaVu Serif","serif"])
+		heading.add_theme_font_override("font",folio)
+		heading.add_theme_font_size_override("font_size",32)
+	texts.add_child(heading)
 	action(header,"Voltar",close_modal)
 	(content.get_parent() as ScrollContainer).set_deferred("scroll_vertical",0)
 
@@ -398,86 +445,92 @@ func change_species(direction: int) -> void:
 	species += direction
 	open_journal()
 
+func stage_conversation(index: int, name: String, role: String, resident: String = "") -> void:
+	stop_controls()
+	book_backdrop.hide()
+	navigation.hide()
+	harbor_overlay.show()
+	clear_children(harbor_content)
+	harbor_location.text = ("CAIS · " if role.is_empty() else role.to_upper()+" · ")+game.ports[index].name
+	harbor_name.text = name
+	harbor_scroll.set_deferred("scroll_vertical",0)
+	game.view_dock(index,resident)
+
+func harbor_line(parent: Container, text: String) -> void:
+	paragraph(parent,text,CREAM)
+
+func harbor_option(parent: Control, text: String, callback: Callable) -> Button:
+	var choice := action(parent,text,callback)
+	choice.add_theme_stylebox_override("normal",style(Color("#2a4144"),4,7,Color("#c7ad7980")))
+	choice.add_theme_stylebox_override("hover",style(Color("#36585b"),4,7,GOLD))
+	choice.add_theme_color_override("font_color",CREAM)
+	choice.add_theme_color_override("font_hover_color",CREAM)
+	choice.add_theme_color_override("font_focus_color",CREAM)
+	return choice
+
 func open_port(index: int) -> void:
 	var site: Dictionary = game.ports[index]
-	open_panel("CAIS",site.name)
-	paragraph(content,"Com quem você quer conversar?")
+	stage_conversation(index,"Com quem quer conversar?","")
 	for i in site.people.size():
 		var npc: Dictionary = site.people[i]
-		action(content,npc.name+" · "+npc.role,talk_to.bind(index,i))
-	action(content,"Descansar até amanhecer",game.rest)
+		harbor_option(harbor_content,npc.name+" · "+npc.role,talk_to.bind(index,i))
+	harbor_option(harbor_content,"Descansar até amanhecer",game.rest)
 
 func talk_to(index: int, person: int) -> void:
 	var site: Dictionary = game.ports[index]
 	var npc: Dictionary = site.people[person]
-	open_panel(site.name,npc.name)
-	var frame := HBoxContainer.new()
-	frame.add_theme_constant_override("separation",18)
-	content.add_child(frame)
-	var portrait := TextureRect.new()
-	portrait.texture = load("res://art/%s.svg"%npc.id)
-	portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	portrait.custom_minimum_size = Vector2(186,229)
-	portrait.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	portrait.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	frame.add_child(portrait)
-	var dialogue := VBoxContainer.new()
-	dialogue.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	dialogue.add_theme_constant_override("separation",9)
-	frame.add_child(dialogue)
-	paragraph(dialogue,npc.role,Color("#72543b"))
-	paragraph(dialogue,npc.line)
+	stage_conversation(index,npc.name,npc.role,npc.id)
+	harbor_line(harbor_content,npc.line)
 	if person == 0:
 		if index == game.state.chapter and index < 4:
-			action(dialogue,"Entregar carta",game.deliver_letter.bind(index))
-		port_services(index,dialogue)
-	action(dialogue,"Outras conversas",open_port.bind(index))
+			harbor_option(harbor_content,"Entregar carta",game.deliver_letter.bind(index))
+		port_services(index,harbor_content)
+	harbor_option(harbor_content,"Outras conversas",open_port.bind(index))
 
 func port_services(index: int, dialogue: VBoxContainer) -> void:
 	var site: Dictionary = game.ports[index]
 	match site.kind:
 		"workshop":
-			paragraph(dialogue,"Madeira no porão: %d."%game.state.wood)
+			harbor_line(dialogue,"Madeira no porão: %d."%game.state.wood)
 			for item in game.data.upgrades:
-				paragraph(dialogue,item.name+" · "+item.text)
+				harbor_line(dialogue,item.name+" · "+item.text)
 				var installed: bool = game.state.installed.has(item.id)
-				action(dialogue,"Já instalado" if installed else "Instalar · %d madeira" % int(item.cost),install.bind(index,item)).disabled = installed or game.state.wood < item.cost
+				harbor_option(dialogue,"Já instalado" if installed else "Instalar · %d madeira" % int(item.cost),install.bind(index,item)).disabled = installed or game.state.wood < item.cost
 		"orchard":
-			paragraph(dialogue,["Amália guarda uma muda de laranjeira. “Leve-a à Iara? Ela ainda faz bolo todo domingo, mesmo depois que a árvore dela secou.”","A muda está a bordo. Iara espera no Porto da Linha.","Amália lê o bilhete de Iara. “Já fez planos para o primeiro bolo?”"][int(game.state.orchard)])
+			harbor_line(dialogue,["Amália guarda uma muda de laranjeira. “Leve-a à Iara? Ela ainda faz bolo todo domingo, mesmo depois que a árvore dela secou.”","A muda está a bordo. Iara espera no Porto da Linha.","Amália lê o bilhete de Iara. “Já fez planos para o primeiro bolo?”"][int(game.state.orchard)])
 			if game.state.orchard == 0:
-				action(dialogue,"Levar a muda",accept_mission.bind("orchard","port0"))
+				harbor_option(dialogue,"Levar a muda",accept_mission.bind("orchard","port0"))
 		"home":
 			if game.state.orchard == 1:
 				complete_errand("orchard",2)
-				paragraph(dialogue,"Iara puxa uma cadeira para perto da muda. “Dá tempo de aprender a regar.” Ela entrega duas tábuas do antigo canteiro.")
+				harbor_line(dialogue,"Iara puxa uma cadeira para perto da muda. “Dá tempo de aprender a regar.” Ela entrega duas tábuas do antigo canteiro.")
 		"radio":
 			if game.state.ceramics==1:
-				action(dialogue,"Entregar o barômetro",complete_ceramics.bind(index))
+				harbor_option(dialogue,"Entregar o barômetro",complete_ceramics.bind(index))
 			if game.state.legend == 0:
-				paragraph(dialogue,"Celina abre três cartas náuticas. “O Aurora sumiu do rádio por uma noite e virou nossa lenda do Triângulo das Bermudas. Três boias guardam as últimas transmissões.”")
-				action(dialogue,"Investigar os sinais",accept_mission.bind("legend","signal0"))
+				harbor_line(dialogue,"Celina abre três cartas náuticas. “O Aurora sumiu do rádio por uma noite e virou nossa lenda do Triângulo das Bermudas. Três boias guardam as últimas transmissões.”")
+				harbor_option(dialogue,"Investigar os sinais",accept_mission.bind("legend","signal0"))
 			elif game.state.legend == 1 and game.state.heard.size() == game.data.signals.size():
 				complete_errand("legend",3)
-				paragraph(dialogue,"O Aurora se abrigou atrás de um recife. Na fita final, alguém serve café. “Se disserem que o mar nos engoliu, peçam que devolva as canecas.” Celina oferece três tábuas de cedro.")
+				harbor_line(dialogue,"O Aurora se abrigou atrás de um recife. Na fita final, alguém serve café. “Se disserem que o mar nos engoliu, peçam que devolva as canecas.” Celina oferece três tábuas de cedro.")
 			elif game.state.legend == 1:
-				paragraph(dialogue,"%d/3 gravações guardadas. Volte quando ouvir as três."%game.state.heard.size())
+				harbor_line(dialogue,"%d/3 gravações guardadas. Volte quando ouvir as três."%game.state.heard.size())
 			else:
-				paragraph(dialogue,"Celina deixou uma cópia das gravações no diário.")
+				harbor_line(dialogue,"Celina deixou uma cópia das gravações no diário.")
 		"ceramics":
-			paragraph(dialogue,["Mara modelou um barômetro com argila da ilha. “Se Celina pendurar isso perto do rádio, vai sentir quando o vento mudar.”","O barômetro está a bordo. Celina espera na Estação do Sal.","Mara separa um pouco de argila para fazer outro barômetro."][int(game.state.ceramics)])
+			harbor_line(dialogue,["Mara modelou um barômetro com argila da ilha. “Se Celina pendurar isso perto do rádio, vai sentir quando o vento mudar.”","O barômetro está a bordo. Celina espera na Estação do Sal.","Mara separa um pouco de argila para fazer outro barômetro."][int(game.state.ceramics)])
 			if game.state.ceramics==0:
-				action(dialogue,"Levar o barômetro",accept_mission.bind("ceramics","port6"))
+				harbor_option(dialogue,"Levar o barômetro",accept_mission.bind("ceramics","port6"))
 		"bells":
 			if game.state.bells==0:
-				paragraph(dialogue,"Uma ressaca espalhou os dois badalos de bronze das boias. Nilo viu um a oeste e outro perto do baixio a leste.")
-				action(dialogue,"Procurar os badalos",accept_mission.bind("bells",game.bell_destination()))
+				harbor_line(dialogue,"Uma ressaca espalhou os dois badalos de bronze das boias. Nilo viu um a oeste e outro perto do baixio a leste.")
+				harbor_option(dialogue,"Procurar os badalos",accept_mission.bind("bells",game.bell_destination()))
 			elif game.state.bells==1 and game.state.found_relics.size()==2:
-				action(dialogue,"Devolver os badalos",complete_bells.bind(index))
+				harbor_option(dialogue,"Devolver os badalos",complete_bells.bind(index))
 			elif game.state.bells==1:
-				paragraph(dialogue,"%d/2 badalos a bordo. Volte com os dois para que os sinos voltem a tocar."%game.state.found_relics.size())
+				harbor_line(dialogue,"%d/2 badalos a bordo. Volte com os dois para que os sinos voltem a tocar."%game.state.found_relics.size())
 			else:
-				paragraph(dialogue,"O primeiro toque sai grave e o segundo, quase alegre. Nilo escuta até o mar engolir o último eco.")
+				harbor_line(dialogue,"O primeiro toque sai grave e o segundo, quase alegre. Nilo escuta até o mar engolir o último eco.")
 
 func complete_errand(key: String, reward: int) -> void:
 	if game.state[key]!=1:

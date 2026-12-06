@@ -57,6 +57,10 @@ var surf: AudioStreamPlayer
 var music: AudioStreamPlayer
 var title_music: AudioStreamPlayer
 var title_beam: MeshInstance3D
+var dock_stage: Node3D
+var dock_portrait: MeshInstance3D
+var dock_art: StandardMaterial3D
+var dock_view_index := -1
 var title_open := true
 var title_elapsed := 0.0
 var starting_hull_position := Vector3.ZERO
@@ -101,6 +105,7 @@ func _ready() -> void:
 	build_courier()
 	build_mooring()
 	build_title_beam()
+	build_dock_stage()
 	restore()
 	if state.front_bearing == null:
 		state.front_bearing = weather_random.randf_range(-PI,PI)
@@ -216,6 +221,55 @@ func build_title_beam() -> void:
 	title_beam.material_override = light_material
 	title_beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(title_beam)
+
+func build_dock_stage() -> void:
+	dock_stage = Node3D.new()
+	add_child(dock_stage)
+	# A shelter at the end of the pier sits in the same space as the island and water.
+	block(dock_stage,Vector3(0.0,2.52,-0.24),Vector3(3.04,3.53,0.15),"#273b38")
+	for x in [-1.61,1.61]:
+		block(dock_stage,Vector3(x,2.05,0.06),Vector3(0.22,4.85,0.31),"#6f5743")
+		block(dock_stage,Vector3(x,0.42,0.07),Vector3(0.31,0.36,0.35),"#554837")
+	block(dock_stage,Vector3(0,4.36,0.02),Vector3(3.54,0.26,0.45),"#816c50")
+	var awning: MeshInstance3D = block(dock_stage,Vector3(0,4.48,-0.15),Vector3(3.8,0.12,0.93),"#4e6664")
+	awning.rotation_degrees.x = 6
+	for n in 7:
+		block(dock_stage,Vector3(0,.71,-0.30+n*.20),Vector3(3.53,.17,.19),"#9a7853")
+	dock_art = StandardMaterial3D.new()
+	dock_art.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	dock_art.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+	dock_art.alpha_scissor_threshold = .35
+	dock_art.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var canvas := QuadMesh.new()
+	canvas.size = Vector2(3.00,3.63)
+	dock_portrait = MeshInstance3D.new()
+	dock_portrait.mesh = canvas
+	dock_portrait.position = Vector3(0,2.59,0.08)
+	dock_portrait.material_override = dock_art
+	dock_portrait.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	dock_stage.add_child(dock_portrait)
+	dock_stage.hide()
+
+func view_dock(index: int, resident: String = "") -> void:
+	var changed := dock_view_index != index
+	dock_view_index = index
+	speed = 0.0
+	chasing = false
+	dock_stage.position = at(ports[index])+Vector3(-1.87,0,0.68)
+	dock_stage.rotation.y = 0.34
+	dock_stage.visible = not resident.is_empty()
+	if dock_stage.visible:
+		dock_art.albedo_texture = load("res://art/%s-scene.svg"%resident)
+		dock_art.albedo_color = Color("#fff0db").lerp(Color("#9daec6"),current_weather()*0.55)
+	if changed:
+		update_camera(0.0)
+
+func leave_dock() -> void:
+	if dock_view_index < 0:
+		return
+	dock_view_index = -1
+	dock_stage.hide()
+	camera_look = boat.position + forward(camera_heading)*3.2 + Vector3.UP*1.3
 
 func enter_game() -> void:
 	if not title_open:
@@ -821,6 +875,14 @@ func update_camera(delta: float) -> void:
 		yaw += float(film.elapsed) * 0.047
 		camera.position = target + forward(yaw) * distance + Vector3(0,5.7 + line * 1.45,0)
 		camera.look_at(target + Vector3.UP * (4.1 if site == 3 else 0.85))
+		return
+	if dock_view_index >= 0:
+		var port := at(ports[dock_view_index])
+		var drift := sin(time*.22)*.12
+		camera.position = port + Vector3(3.45+drift,2.95,7.35)
+		camera.look_at(port + Vector3(1.48,2.76,-2.8))
+		camera.fov = 53.0
+		dock_portrait.position.y = 2.59+sin(time*1.1)*.019
 		return
 	lookout = lerpf(lookout, float(state.panorama), 1.0 - exp(-delta*2.7))
 	camera_heading = lerp_angle(camera_heading, heading + orbit, 1.0 - exp(-delta*lerpf(4.6,2.45,lookout)))

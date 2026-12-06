@@ -2,6 +2,9 @@ extends Control
 
 const INK := Color("#553d2a")
 const RUST := Color("#9d4c37")
+const PARCHMENT = preload("res://art/atlas-paper.png")
+const COAST_WASH := Color("#5a959087")
+const COAST_INK := Color("#496c60")
 const BLUE := Color("#446262")
 const PAPER := Color("#e4cc9b")
 
@@ -19,16 +22,20 @@ func _ready() -> void:
 func coordinates(point: Vector3) -> Vector2:
 	var limits: Rect2 = game.LIMITS
 	var relative := (Vector2(point.x,point.z)-limits.position)/limits.size
-	return Vector2(40,24)+relative*(size-Vector2(80,53))
+	return project(relative)
+
+func project(relative: Vector2) -> Vector2:
+	var bow := 1.0 - 0.08*pow(abs(relative.y*2.0-1.0),1.6)
+	return Vector2(size.x*.5 + (relative.x-.5)*(size.x-84.0)*bow,30.0+relative.y*(size.y-65.0))
 
 func ink(text: String, where: Vector2, points: int, color: Color=INK) -> void:
 	draw_string(font,where,text,HORIZONTAL_ALIGNMENT_LEFT,-1,points,color)
 
 func outline(center: Vector2, radius: Vector2, seed: int) -> PackedVector2Array:
 	var shore := PackedVector2Array()
-	for j in 14:
-		var angle := TAU*j/14.0
-		var rim := 1.0+sin(angle*3+seed*0.89)*0.17+cos(angle*5-seed*.73)*.12
+	for j in 24:
+		var angle := TAU*j/24.0
+		var rim := 1.0+sin(angle*3+seed*0.89)*0.18+cos(angle*5-seed*.73)*.12+sin(angle*9+seed*1.6)*.065
 		shore.append(center+Vector2(cos(angle),sin(angle))*radius*rim)
 	return shore
 
@@ -88,18 +95,102 @@ func place_captions() -> void:
 			ink(caption.text,origin,caption.points,caption.color)
 			break
 
+func chart_grid() -> void:
+	var grid := Color("#82674845")
+	for meridian in 13:
+		var curve := PackedVector2Array()
+		for step in 22:
+			curve.append(project(Vector2(meridian/12.0,step/21.0)))
+		draw_polyline(curve,grid,1.0,true)
+		if meridian%2 == 0 and meridian>0 and meridian<12:
+			var point := curve[0]
+			ink("%02d°"%(meridian*5),point+Vector2(-11,-5),11,Color("#815736"))
+	for parallel in 9:
+		var start := project(Vector2(0,parallel/8.0))
+		var end := project(Vector2(1,parallel/8.0))
+		draw_line(start,end,grid,1.0,true)
+		if parallel%2==0 and parallel>0 and parallel<8:
+			ink("%d°"%(parallel*5),start-Vector2(27,-3),10,Color("#815736"))
+	var midline := project(Vector2(0,.5))
+	draw_dashed_line(midline,project(Vector2(1,.5)),Color("#9b674f54"),.75,3.0)
+
+func hills(center: Vector2, size_: float, tint: Color) -> void:
+	var peak := center+Vector2(-.4,-4.5)*size_
+	var base1 := center+Vector2(-4.7,2.8)*size_
+	var base2 := center+Vector2(5.0,2.2)*size_
+	draw_colored_polygon(PackedVector2Array([base1,peak,base2]),tint)
+	draw_colored_polygon(PackedVector2Array([peak,center+Vector2(0.0,2.6)*size_,base2]),Color("#6d4d37b0"))
+	draw_polyline(PackedVector2Array([base1,peak,base2]),Color("#493529"),.75,true)
+	draw_line(center+Vector2(2,1)*size_,center+Vector2(3,2.5)*size_,Color("#543729b0"),.75,true)
+
 func draw_island(port: Dictionary, index: int) -> void:
 	var center := coordinates(game.at(port))
-	var points := outline(center-Vector2(0,3),Vector2(11.2,8.0),index)
-	for level in [1.25,1.62]:
-		contour(outline(center-Vector2(0,3),Vector2(11.2,8.0)*level,index),Color("#79674742"),1.0)
-	draw_colored_polygon(points,Color("#b39862"))
-	contour(points,INK,1.7)
-	for i in 4:
-		var peak := center+Vector2(-6.0+i*3.7,-3.0+sin(i*2+index)*2.0)
-		draw_polyline(PackedVector2Array([peak+Vector2(-2,1),peak+Vector2(0,-3),peak+Vector2(2,1)]),Color("#604a34"),0.9,true)
-	add_caption(port.name,center,14,INK,12.0)
+	var land_center := center-Vector2(0,4)
+	var radius := Vector2(15.0+sin(index*2.2)*2.0,10.8+cos(index*1.9)*1.4)
+	var points := outline(land_center,radius,index)
+	draw_colored_polygon(outline(land_center+Vector2(1.7,2),radius*1.39,index),COAST_WASH)
+	contour(outline(land_center,radius*1.54,index),Color("#416f6439"),1.2)
+	contour(outline(land_center,radius*1.29,index),Color("#48796988"),1.4)
+	draw_colored_polygon(points,Color("#bf9c66"))
+	draw_colored_polygon(outline(land_center-Vector2(.45,.10),radius*.81,index),Color("#d2b480"))
+	contour(points,COAST_INK,1.5)
+	contour(outline(land_center,radius*.94,index),Color("#845939a8"),.80)
+	for i in 10:
+		var local := Vector2(sin(i*2.41+index)*radius.x*.66,cos(i*1.49-index)*radius.y*.66)
+		var hatch := land_center+local
+		if Geometry2D.is_point_in_polygon(hatch,points):
+			draw_line(hatch,hatch+Vector2(2.4,-3.3),Color("#7a533a85"),.75,true)
+	for i in 3:
+		var peak := land_center+Vector2(-6.5+i*6.8,-1.1+sin(i*2+index)*2.4)
+		hills(peak,.70+sin(i+index)*.11,Color("#b2875d"))
+	draw_circle(center+Vector2(0,5.5),2.4,Color("#775041"))
+	add_caption(port.name,center,14,INK,16.3)
 	hits.append({"point":center,"id":"port%d"%index})
+
+func engrave_ship(origin: Vector2, zoom: float, mercantile: bool) -> void:
+	var bow := PackedVector2Array([Vector2(-19,8),Vector2(17,7),Vector2(11,14),Vector2(-12,15),Vector2(-17,12)])
+	var hull := PackedVector2Array()
+	for point in bow:
+		hull.append(origin+point*zoom)
+	draw_colored_polygon(hull,Color("#7d4c32"))
+	contour(hull,Color("#513628"),1.0)
+	for y in [9,12]:
+		draw_line(origin+Vector2(-14,y)*zoom,origin+Vector2(12,y-1)*zoom,Color("#b69163"),.67,true)
+	for i in (3 if mercantile else 2):
+		var x := -10.0+i*9.7
+		var height := 21.0+(5.0 if i==1 else 0.0)
+		draw_line(origin+Vector2(x,10)*zoom,origin+Vector2(x,-height)*zoom,INK,1.1,true)
+		draw_line(origin+Vector2(x,-height+6)*zoom,origin+Vector2(14,9)*zoom,Color("#6243349e"),.66,true)
+		var sail := PackedVector2Array([origin+Vector2(x-5,-height+5)*zoom,origin+Vector2(x+4,-height+6)*zoom,
+			origin+Vector2(x+7,-height+16)*zoom,origin+Vector2(x-4,-height+15)*zoom])
+		draw_colored_polygon(sail,Color("#ecdaaa"))
+		contour(sail,Color("#5a4b36"),.85)
+		if i==1:
+			draw_colored_polygon(PackedVector2Array([origin+Vector2(x,-height)*zoom,origin+Vector2(x+10,-height+2)*zoom,origin+Vector2(x,-height+5)*zoom]),RUST)
+	draw_arc(origin+Vector2(0,11)*zoom,17.0*zoom,.16,2.98,19,Color("#557d70a6"),.9,true)
+
+func engrave_whale(origin: Vector2) -> void:
+	var outline_ink := PackedVector2Array([origin+Vector2(-26,4),origin+Vector2(-17,-5),origin+Vector2(-6,-8),
+		origin+Vector2(9,-5),origin+Vector2(19,-3),origin+Vector2(21,-11),origin+Vector2(28,-13),
+		origin+Vector2(27,-5),origin+Vector2(15,3),origin+Vector2(3,7),origin+Vector2(-13,8)])
+	draw_colored_polygon(outline_ink,Color("#69817a96"))
+	contour(outline_ink,Color("#48685eab"),1.05)
+	draw_polyline(PackedVector2Array([origin+Vector2(-14,-8),origin+Vector2(-16,-15),origin+Vector2(-19,-17)]),BLUE,.7,true)
+	draw_polyline(PackedVector2Array([origin+Vector2(-14,-9),origin+Vector2(-11,-16),origin+Vector2(-8,-17)]),BLUE,.7,true)
+	draw_circle(origin+Vector2(-18,0),1.05,BLUE)
+	for i in 4:
+		var x := -15+i*6.5
+		draw_line(origin+Vector2(x,3),origin+Vector2(x+4,6),Color("#3c605b85"),.65,true)
+
+func corner_line(corner: Vector2, flip: Vector2) -> void:
+	var curl := PackedVector2Array()
+	for j in 17:
+		var a := j/16.0*TAU*1.18
+		var tail := Vector2(cos(a),sin(a))*(12.3-j*.53)
+		curl.append(corner+(Vector2(19,19)+tail)*flip)
+	draw_polyline(curl,Color("#87523e9b"),1.35,true)
+	draw_line(corner+Vector2(1,44)*flip,corner+Vector2(1,1)*flip,INK,1.05,true)
+	draw_line(corner+Vector2(1,1)*flip,corner+Vector2(47,1)*flip,INK,1.05,true)
 
 func draw_wave(crest: Vector2, index: int) -> void:
 	var line := PackedVector2Array([crest+Vector2(-11,2),crest+Vector2(-6,-1),crest+Vector2(0,1),crest+Vector2(6,-1),crest+Vector2(12,1)])
@@ -113,9 +204,17 @@ func _draw() -> void:
 	hits.clear()
 	captions.clear()
 	occupied.clear()
-	var compass_origin := Vector2(size.x-73,78)
+	var compass_origin := Vector2(size.x-73,size.y*.37)
 	occupied.append(Rect2(compass_origin-Vector2(55,55),Vector2(110,110)))
-	draw_rect(Rect2(Vector2.ZERO,size),PAPER)
+	draw_texture_rect(PARCHMENT,Rect2(Vector2.ZERO,size),false)
+	chart_grid()
+	engrave_ship(project(Vector2(.21,.57)),.83,true)
+	engrave_ship(project(Vector2(.74,.76)),.76,false)
+	engrave_whale(project(Vector2(.24,.89)))
+	corner_line(Vector2(8,8),Vector2.ONE)
+	corner_line(Vector2(size.x-8,8),Vector2(-1,1))
+	corner_line(Vector2(8,size.y-8),Vector2(1,-1))
+	corner_line(size-Vector2(8,8),Vector2(-1,-1))
 	var specks := RandomNumberGenerator.new()
 	specks.seed = 88623
 	for i in 170:
