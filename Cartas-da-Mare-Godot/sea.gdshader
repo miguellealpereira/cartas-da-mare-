@@ -287,8 +287,8 @@ void fragment() {
 		// Hold the underlying turbulence in world space and offset the top layer
 		// toward the eye. Clamp the apparent depth near the horizon.
 		vec2 drift = vec2(clock * 0.038, -clock * 0.022);
-		vec2 foam_uv = p * 0.31 + drift;
-		float breakup = textureGrad(water_grain, foam_uv, dx * 0.31, dy * 0.31).b;
+		vec2 foam_uv = p * 0.37 + drift;
+		float breakup = textureGrad(foam_noise, foam_uv, dx * 0.37, dy * 0.37).r;
 		float wisps = smoothstep(0.30, 0.67, breakup + (grain - 0.5) * 0.20);
 		float opacity = froth * mix(0.23, 1.0, wisps);
 		vec3 bubbles = mix(vec3(0.21, 0.44, 0.43), vec3(0.11, 0.22, 0.29), darkness);
@@ -299,10 +299,13 @@ void fragment() {
 		float bubble_height = wisps;
 		if (high_detail && micro_visibility > 0.0) {
 			vec2 offset = eye.xz * (0.018 + 0.075 * froth) / max(abs(eye.y), 0.28);
-			vec2 detail_uv = (p + offset * micro_visibility) * 1.27 + drift * 1.45;
-			vec3 texture_detail = textureGrad(water_grain, detail_uv, dx * 1.27, dy * 1.27).rgb;
+			vec2 detail_position = p + offset * micro_visibility;
+			mat2 rotate_pattern = mat2(vec2(0.83, 0.56), vec2(-0.56, 0.83));
+			vec2 warp = vec2(breakup - 0.5, grain - 0.5) * 1.35;
+			vec2 detail_uv = rotate_pattern * detail_position * 0.94 + drift * 1.45 + warp;
+			vec3 texture_detail = textureGrad(water_grain, detail_uv, rotate_pattern * dx * 0.94, rotate_pattern * dy * 0.94).rgb;
 			float film = smoothstep(0.29, 0.72, texture_detail.b + (breakup - 0.5) * 0.48);
-			bubble_height = mix(wisps, film, micro_visibility * 0.74);
+			bubble_height = mix(wisps, film, micro_visibility * 0.50);
 			opacity *= mix(1.0, 0.62 + film * 0.38, micro_visibility);
 			vec2 bubble_slope = (texture_detail.rg - 0.5) * micro_visibility * 0.42;
 			foam_normal = normalize(n + vec3(bubble_slope.x, 0.0, bubble_slope.y));
