@@ -22,6 +22,7 @@ uniform vec2 shore = vec2(3000.0);
 uniform vec2 coast_centers[12];
 uniform int wake_count;
 uniform float speed_foam;
+uniform float bow_wave_strength;
 uniform vec4 wake_trail[10];
 uniform vec4 wake_bounds;
 uniform float school_visibility;
@@ -59,8 +60,13 @@ void vertex() {
 	for (int i = 0; i < 5; i++) {
 		vec4 component = swell_components[i];
 		float phase = dot(sea_position, component.xy) - clock * component.z + swell_offsets[i];
-		crossed_swell += sin(phase) * component.w;
-		swell_slope += cos(phase) * component.xy * component.w;
+		float wave_sine = sin(phase);
+		float wave_cosine = cos(phase);
+		// A phase-shifted second harmonic gives one face a steeper profile.
+		float lean = exposure * mix(0.12, 0.22, weather);
+		crossed_swell += (wave_sine + 2.0 * lean * wave_sine * wave_cosine) * component.w;
+		swell_slope += (wave_cosine + 2.0 * lean * (wave_cosine * wave_cosine - wave_sine * wave_sine))
+			* component.xy * component.w;
 	}
 	vec2 packet_direction = vec2(0.026, -0.018);
 	float packet_phase = dot(sea_position, packet_direction) - clock * 0.28;
@@ -76,7 +82,23 @@ void vertex() {
 	float fade = 1.0 - smoothstep(44.0, 122.0, length(VERTEX.xz));
 	slope = ((swell_slope * (1.0 + 0.48 * exposure * crossed_swell) * packet + shaped * packet_slope) * swell_height
 		+ cos(ripple_phase) * ripple_direction * ripple_height) * fade;
-	VERTEX.y += swell * fade;
+	float displacement = swell * fade;
+	vec2 offset = (sea_position - boat_position) / hull_size;
+	if (bow_wave_strength > 0.0 && dot(offset, offset) < 25.0) {
+		vec2 side = vec2(-heading.y, heading.x);
+		float along = dot(offset, heading);
+		float across = dot(offset, side);
+		// Curve the raised waterline back along both sides of the moving hull.
+		float arch = (along - 2.0 + 0.42 * across * across) * 0.48;
+		float width = across * 0.43;
+		float crest_body = max(0.0, 1.0 - arch * arch - width * width);
+		displacement += bow_wave_strength * crest_body * crest_body;
+		vec2 arch_slope = 0.48 * (heading + 0.84 * across * side);
+		vec2 width_slope = 0.43 * side;
+		slope -= (4.0 * bow_wave_strength * crest_body / hull_size)
+			* (arch * arch_slope + width * width_slope);
+	}
+	VERTEX.y += displacement;
 	water_world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 }
 
@@ -215,7 +237,7 @@ void fragment() {
 		base += vec3(0.046,0.115,0.091) * shoal * shelf * close_water * (1.0-darkness)*(1.0-weather);
 	}
 	vec3 n = normalize(vec3(-surface_slope.x * 1.15, 1.0, -surface_slope.y * 1.20));
-	vec3 eye = normalize(CAMERA_POSITION_WORLD - vec3(p.x, swell, p.y));
+	vec3 eye = normalize(CAMERA_POSITION_WORLD - water_world);
 	float edge = 1.0 - clamp(dot(n, eye), 0.0, 1.0);
 	float edge_sq = edge * edge;
 	float reflectance = 0.02 + 0.98 * edge_sq * edge_sq * edge;
