@@ -349,7 +349,7 @@ func refresh() -> void:
 	clock_dial.queue_redraw()
 	var hour := floori(clock_hours)
 	var phase := "Noite" if hour < 6 or hour >= 20 else ("Entardecer" if hour >= 17 else "Dia")
-	clock_label.text = "%s  %02d:%02d" % [phase, hour, floori(fmod(game.state.clock,1.0)*4)*15]
+	clock_label.text = "%s  %02d:%02d" % [phase, hour, floori(fposmod(clock_hours, 1.0) * 60.0)]
 	if game.state.weather > 0.32:
 		clock_label.text += "\nTempestade"
 	elif game.approaching_front() > 0.32:
