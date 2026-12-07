@@ -1,5 +1,7 @@
 extends Node3D
 
+const HARBOR_COLLISION = preload("res://harbor_collision.gd")
+const SKULL_ISLAND = preload("res://skull_island.gd")
 const OCEAN = preload("res://ocean_waves.gd")
 const SAVE_SYSTEM = preload("res://save_system.gd")
 const SAVE_PATH = "user://cartas.json"
@@ -34,7 +36,9 @@ const WAKE_POINTS := 10
 const WAKE_LIFETIME := 1.9
 const GRAPHICS_PATH := "user://graphics.cfg"
 const RESOLUTION_SCALES := [0.62, 0.80, 1.0]
-const LIMITS = Rect2(-465, -625, 935, 950)
+const LIMITS = Rect2(-650, -840, 1480, 1640)
+const SKULL_PORT := 11
+const DOCK_TIP := 6.4
 
 var data: Dictionary
 var ports: Array
@@ -99,6 +103,19 @@ var beacon: MeshInstance3D
 var beacon_unlit: Material
 var beam: SpotLight3D
 var bow_lamp: SpotLight3D
+var lamp_pivot: Node3D
+var lamp_angle := Vector2.ZERO
+var lamp_velocity := Vector2.ZERO
+var prior_lamp_speed := 0.0
+var harbor_collision := HARBOR_COLLISION.new()
+var harbor_lights: Array[OmniLight3D] = []
+var skull_position := Vector3.ZERO
+var skull_weather := 0.0
+var skull_music: AudioStreamPlayer
+var skull_thunder: AudioStreamPlayer3D
+var skull_bolt: MeshInstance3D
+var flash := 0.0
+var next_strike := 1.5
 var hud: CanvasLayer
 var heading := -2.50
 var speed := 0.0
@@ -117,6 +134,8 @@ func _ready() -> void:
 	load_graphics()
 	data = JSON.parse_string(FileAccess.get_file_as_string("res://world.json"))
 	ports = data.ports
+	skull_position = at(ports[SKULL_PORT])
+	skull_bolt = SKULL_ISLAND.bolt(self)
 	for site in ports:
 		var center := at(site) - Vector3(0, 0, 10)
 		coast_positions.append(Vector2(center.x, center.z))
@@ -137,7 +156,7 @@ func _ready() -> void:
 	if state.front_bearing == null:
 		state.front_bearing = weather_random.randf_range(-PI,PI)
 	if not state.boarded:
-		boat.position = at(ports[DEPARTURE_PORT]) + Vector3(-1.82,0.0,3.05)
+		boat.position = at(ports[DEPARTURE_PORT]) + Vector3(3.7,0.0,5.8)
 		var departure := at(ports[0]) - boat.position
 		heading = atan2(departure.z, departure.x)
 	starting_hull_position = boat.position
@@ -185,11 +204,21 @@ func _ready() -> void:
 		title_music.stream = theme
 		title_music.volume_db = -14.0
 		add_child(title_music)
+		skull_music = AudioStreamPlayer.new()
+		var approach := preload("res://caveira-theme.ogg")
+		approach.loop = true
+		skull_music.stream = approach
+		add_child(skull_music)
+		skull_thunder = AudioStreamPlayer3D.new()
+		skull_thunder.stream = preload("res://caveira-thunder.wav")
+		skull_thunder.unit_size = 76.0
+		skull_thunder.max_distance = 290.0
+		add_child(skull_thunder)
 		title_music.play()
 
 func place_title_boat() -> void:
 	var port := at(ports[LIGHTHOUSE_PORT])
-	boat.position = port + Vector3(2.1,0,3.45)
+	boat.position = port + Vector3(3.65,0,5.85)
 	heading = -2.01
 	camera_heading = heading
 	courier.hide()
@@ -216,7 +245,7 @@ func update_mooring() -> void:
 	if not mooring.visible:
 		return
 	var port := at(ports[LIGHTHOUSE_PORT if title_open else DEPARTURE_PORT])
-	var cleat := port + Vector3(1.25 if title_open else -1.25,1.15,0.18)
+	var cleat := port + Vector3(1.45, 1.13, DOCK_TIP - 0.38)
 	var tie := float_body.to_global(Vector3(1.91,0.55,0))
 	var line := cleat - tie
 	mooring.position = (cleat + tie) * 0.5
@@ -274,7 +303,7 @@ func view_dock(index: int, resident: String = "") -> void:
 	dock_view_index = index
 	speed = 0.0
 	chasing = false
-	dock_stage.position = at(ports[index])+Vector3(-1.87,0,0.68)
+	dock_stage.position = at(ports[index])+Vector3(-1.87,0,4.95)
 	dock_stage.rotation.y = 0.34
 	dock_stage.visible = not resident.is_empty()
 	if dock_stage.visible:
@@ -440,7 +469,19 @@ func build_port(port: Dictionary, index: int) -> void:
 		var bearing := i * 1.39 + index * 0.74
 		var rock_position := Vector3(cos(bearing) * 11.9, -0.28, -10 + sin(bearing) * 7.2)
 		MODELS.place(BOULDER_MODEL, island, rock_position, Vector3(2.4, 2.8, 2.15), bearing)
-	for i in 5:
+		harbor_collision.add_rock(island.position + rock_position, 1.67)
+	if port.kind == "skull":
+		SKULL_ISLAND.build(self, island)
+		for reef in 19:
+			var angle := reef * TAU / 19.0
+			if absf(angle - PI * 0.5) < 0.31:
+				continue
+			var point := Vector3(cos(angle) * 24.0, -0.65, sin(angle) * 22.0 - 8.0)
+			var spread := 2.9 + sin(reef * 2.3) * 0.53
+			MODELS.place(BOULDER_MODEL, island, point,
+				Vector3(spread / 0.73, 5.6 + cos(reef * 1.24) * 2.0, spread / 0.76), angle)
+			harbor_collision.add_rock(island.position + point, spread * 0.91)
+	for i in (0 if port.kind == "skull" else 5):
 		var x := sin((i + index) * 1.71) * (8.4 - i * 0.22)
 		var z := -10.6 - cos(i * 0.81 + index) * 4.8
 		var size := 0.74 + fmod(float(i + index) * 0.38, 0.46)
@@ -469,15 +510,38 @@ func build_port(port: Dictionary, index: int) -> void:
 	elif port.kind == "workshop":
 		MODELS.place(BOATHOUSE_MODEL, island, Vector3(3.5, 2.65, -8.6), Vector3.ONE * 0.92)
 		COASTAL_MODELS.timber_cottage(island, Vector3(-4.1, 3.48, -9.2), 0.91, 0.18)
+	elif port.kind == "skull":
+		MODELS.place(BOATHOUSE_MODEL, island, Vector3(-8.0, 2.9, -7.6), Vector3.ONE * 0.65, 0.12)
 	else:
 		COASTAL_MODELS.timber_cottage(island, Vector3(-3.15, 3.5, -8.5), 0.94, 0.12)
 		if port.kind != "orchard":
 			MODELS.place(BOATHOUSE_MODEL, island, Vector3(4.7, 3.0, -12.1), Vector3.ONE * 0.79, -0.19)
-	MODELS.place(JETTY_MODEL, island, Vector3(0, -0.03, 0.6), Vector3(1.45, 0.80, 0.68))
+	MODELS.place(JETTY_MODEL, island, Vector3(0, -0.03, 5.45), Vector3(1.58, 0.80, 1.18))
+	harbor_collision.add_dock(Rect2(Vector2(island.position.x - 1.40, island.position.z - 5.10), Vector2(2.80, DOCK_TIP + 5.10)))
+	if port.kind != "skull":
+		block(island, Vector3(0, 3.83, -7.0), Vector3(0.14, 0.52, 0.14), "#684d38")
+		add_harbor_lamp(island, Vector3(0, 4.09, -7.0), 11.0, 1.2)
 	for side in [-1.0, 1.0]:
-		var lantern_position := Vector3(side * 1.15, 1.30, 0.2)
+		var lantern_position := Vector3(side * 1.40, 1.32, DOCK_TIP - 0.38)
 		block(island, lantern_position - Vector3.UP * 0.29, Vector3(0.19, 0.58, 0.19), "#684d38")
-		MODELS.place(LANTERN_MODEL, island, lantern_position - Vector3.UP * 0.01, Vector3.ONE * 1.25)
+		add_harbor_lamp(island, lantern_position, 8.0, 1.4)
+	if port.kind == "skull":
+		for side in [-1.0, 1.0]:
+			var mark := Vector3(side * 6.8, 2.34, 13.1)
+			block(island, mark - Vector3.UP * 1.35, Vector3(0.42, 2.7, 0.42), "#655547")
+			harbor_collision.add_rock(island.position + mark, 0.33)
+			add_harbor_lamp(island, mark, 11.0, 2.0)
+
+func add_harbor_lamp(parent: Node3D, position_: Vector3, reach: float, energy: float) -> void:
+	MODELS.place(LANTERN_MODEL, parent, position_, Vector3.ONE * 1.4)
+	block(parent, position_ + Vector3.UP * 0.18, Vector3(0.06, 0.13, 0.06), "#ffc989", 1.35)
+	var light := OmniLight3D.new()
+	light.position = position_ + Vector3.UP * 0.24
+	light.light_color = Color("#ffd08a")
+	light.light_energy = energy
+	light.omni_range = reach
+	parent.add_child(light)
+	harbor_lights.append(light)
 
 func build_boat() -> void:
 	boat = Node3D.new()
@@ -486,14 +550,41 @@ func build_boat() -> void:
 	float_body = Node3D.new()
 	boat.add_child(float_body)
 	MODELS.place(FISHING_BOAT, float_body, Vector3(-0.04, -0.30, 0), Vector3(0.86, 0.78, 0.85), PI / 2.0)
+	block(float_body, Vector3(0.70, 1.73, 0.45), Vector3(0.055, 0.34, 0.055), "#614734")
+	block(float_body, Vector3(0.70, 1.90, 0.29), Vector3(0.06, 0.055, 0.36), "#614734")
+	lamp_pivot = Node3D.new()
+	lamp_pivot.position = Vector3(0.70, 1.89, 0.12)
+	float_body.add_child(lamp_pivot)
+	block(lamp_pivot, Vector3(0, -0.17, 0), Vector3(0.025, 0.34, 0.025), "#554339")
+	MODELS.place(LANTERN_MODEL, lamp_pivot, Vector3(0, -0.68, 0), Vector3.ONE * 1.10)
+	block(lamp_pivot, Vector3(0, -0.49, 0), Vector3(0.055, 0.105, 0.055), "#ffce83", 1.6)
+	var oil := OmniLight3D.new()
+	oil.position.y = -0.49
+	oil.light_color = Color("#ffd191")
+	oil.light_energy = 0.94
+	oil.omni_range = 5.0
+	lamp_pivot.add_child(oil)
 	bow_lamp = SpotLight3D.new()
-	bow_lamp.position = Vector3(0.85, 1.06, 0)
+	bow_lamp.position.y = -0.48
 	bow_lamp.rotation_degrees.y = -90
 	bow_lamp.light_color = Color("#ffce82")
 	bow_lamp.light_energy = 2.0
 	bow_lamp.spot_range = 34
 	bow_lamp.spot_angle = 27
-	float_body.add_child(bow_lamp)
+	lamp_pivot.add_child(bow_lamp)
+
+func swing_lamp(delta: float) -> void:
+	var local_up := float_body.global_basis.transposed() * Vector3.UP
+	var acceleration := clampf((speed - prior_lamp_speed) / maxf(delta, 0.004), -9.0, 9.0)
+	var target := Vector2(local_up.z + hull_turn_rate * speed * 0.065,
+		-local_up.x - acceleration * 0.057).limit_length(0.60)
+	prior_lamp_speed = speed
+	var steps := maxi(1, ceili(delta * 90.0))
+	var step := delta / steps
+	for i in steps:
+		lamp_velocity += ((target - lamp_angle) * 48.0 - lamp_velocity * 3.5) * step
+		lamp_angle = (lamp_angle + lamp_velocity * step).limit_length(0.76)
+	lamp_pivot.rotation = Vector3(lamp_angle.x, 0.0, lamp_angle.y)
 
 func build_pickups() -> void:
 	for item in data.supplies + data.signals + data.relics:
@@ -538,7 +629,7 @@ func wave(point: Vector3) -> float:
 	return OCEAN.height(Vector2(point.x, point.z), time, current_weather(), exposure, float(title_open))
 
 func current_weather() -> float:
-	return lerpf(0.37,0.98,smoothstep(0.3,20.0,title_elapsed)) if title_open else float(state.weather)
+	return lerpf(0.37,0.98,smoothstep(0.3,20.0,title_elapsed)) if title_open else maxf(float(state.weather), skull_weather)
 
 func hull_thrust_factor(forward_direction: Vector3) -> float:
 	var weather := current_weather()
@@ -724,7 +815,7 @@ func forward(yaw: float) -> Vector3:
 func sea_dist(point: Dictionary) -> float:
 	return at(point).distance_to(boat.position)
 
-func can_sail(point: Vector3) -> bool:
+func can_sail(point: Vector3, sweep: bool = true) -> bool:
 	if not LIMITS.has_point(Vector2(point.x, point.z)):
 		return false
 	for port in ports:
@@ -734,7 +825,8 @@ func can_sail(point: Vector3) -> bool:
 		var depth := Vector2(offset.x / 14.2, offset.z / 8.1).length_squared()
 		if depth < 1.0 and depth <= Vector2(old_offset.x / 14.2, old_offset.z / 8.1).length_squared():
 			return false
-	return true
+	return not harbor_collision.blocks(Vector2(boat.position.x, boat.position.z),
+		Vector2(point.x, point.z), sweep)
 
 func sail(steering: Vector2, delta: float) -> void:
 	var rudder := steering.x if absf(steering.x) > 0.08 else 0.0
@@ -771,6 +863,7 @@ func _physics_process(delta: float) -> void:
 	if hud == null:
 		return
 	time += delta
+	skull_weather = 0.0 if title_open else 0.96 * (1.0 - smoothstep(93.0, 166.0, boat.position.distance_to(skull_position)))
 	var paused: bool = title_open or not state.boarded or not film.is_empty() or hud.modal_open()
 	if title_open:
 		title_elapsed += delta
@@ -797,6 +890,8 @@ func _physics_process(delta: float) -> void:
 		hull_turn_rate = 0.0
 	var direction := forward(heading)
 	float_hull(delta,direction)
+	swing_lamp(delta)
+	update_skull_storm(delta)
 	update_hull_waterline()
 	var visual_clock: float = 19.28 if title_open else state.clock
 	var sun_angle := (visual_clock - 6.0) * TAU / 24.0
@@ -814,6 +909,9 @@ func _physics_process(delta: float) -> void:
 		title_beam.rotation.y = -0.18 + sin(title_elapsed*0.19)*0.29
 	var front := approaching_front()
 	var wind := storm_direction()
+	sky_material.set_shader_parameter("lightning", flash)
+	for light in harbor_lights:
+		light.visible = light.global_position.distance_squared_to(boat.position) < 6500.0 and (night > 0.22 or weather > 0.50)
 	var next_sky := Vector3(night, sunset, weather)
 	if time >= sky_update_at or absf(last_front-front)>0.035 or last_sky.distance_squared_to(next_sky)>0.0016 or last_sun.distance_squared_to(sun_direction)>0.0015:
 		sky_update_at = time + 0.12
@@ -822,7 +920,7 @@ func _physics_process(delta: float) -> void:
 		last_front = front
 		sky_material.set_shader_parameter("sun_direction", sun_direction)
 		sky_material.set_shader_parameter("cloud_drift", Vector2(time*0.00345,time*0.00215))
-		sky_material.set_shader_parameter("front_progress", front)
+		sky_material.set_shader_parameter("front_progress", maxf(front, skull_weather))
 		sky_material.set_shader_parameter("storm_direction", wind)
 		sea_material.set_shader_parameter("sun_direction", sun_direction)
 		sky_material.set_shader_parameter("night", night)
@@ -833,7 +931,7 @@ func _physics_process(delta: float) -> void:
 	environment.ambient_light_color = Color("#a1b7b9").lerp(Color("#778eb3"),night).lerp(Color("#718094"),weather*0.62)
 	environment.ambient_light_energy = lerpf(0.82, 0.52, night) * (1.0 - weather*0.43)
 	var daylight := smoothstep(-0.19,0.42,sun)
-	lighting.light_energy = 1.18 * daylight * (1.0 - weather * 0.81)
+	lighting.light_energy = 1.18 * daylight * (1.0 - weather * 0.81) + flash * 1.2
 	lighting.light_color = Color("#fff2d4").lerp(Color("#eca277"), sunset * 0.63).lerp(Color("#8aa0bb"),weather*0.7)
 	if title_open:
 		lighting.light_color = Color("#9bc9ff")
@@ -851,7 +949,13 @@ func _physics_process(delta: float) -> void:
 		surf.volume_db = -22.0 + weather * 6.0
 		surf.pitch_scale = 1.0 + weather * 0.17
 	if music != null:
-		music.volume_db = -17.5 - weather * 6.2
+		var dread := 0.0 if title_open else 1.0 - smoothstep(78.0, 200.0, boat.position.distance_to(skull_position))
+		music.volume_db = -17.5 - weather * 6.2 + linear_to_db(maxf(0.0001, 1.0 - dread))
+		skull_music.volume_db = -16.0 + linear_to_db(maxf(0.0001, dread))
+		if dread > 0.01 and not skull_music.playing:
+			skull_music.play()
+		elif dread <= 0.01 and skull_music.playing:
+			skull_music.stop()
 	if not title_open:
 		voyage.animate(delta, time, boat.position, direction, night, weather, speed)
 	sea_material.set_shader_parameter("boat_position", Vector2(boat.position.x, boat.position.z))
@@ -915,8 +1019,8 @@ func update_camera(delta: float) -> void:
 	if dock_view_index >= 0:
 		var port := at(ports[dock_view_index])
 		var drift := sin(time*.22)*.12
-		camera.position = port + Vector3(3.45+drift,2.95,7.35)
-		camera.look_at(port + Vector3(1.48,2.76,-2.8))
+		camera.position = port + Vector3(3.45+drift,2.95,11.65)
+		camera.look_at(port + Vector3(1.48,2.76,1.50))
 		camera.fov = 53.0
 		dock_portrait.position.y = 2.59+sin(time*1.1)*.019
 		return
@@ -924,7 +1028,7 @@ func update_camera(delta: float) -> void:
 	camera_heading = lerp_angle(camera_heading, heading + orbit, 1.0 - exp(-delta*lerpf(4.6,2.45,lookout)))
 	var direction := forward(camera_heading)
 	var desired_distance := lerpf(9.25, 15.8, lookout)
-	var distance := desired_distance if can_sail(boat.position - direction * desired_distance) else 5.3
+	var distance := desired_distance if can_sail(boat.position - direction * desired_distance, false) else 5.3
 	var right := Vector3(-direction.z, 0, direction.x)
 	var rise := float_body.position.y * 0.23
 	var off_center := right * (lookout * 1.85 * distance / desired_distance)
@@ -1010,6 +1114,28 @@ func waypoint() -> Dictionary:
 			return item
 	return {}
 
+func dock_distance(port: Dictionary) -> float:
+	var relative := boat.position - at(port)
+	var edge := Vector2(1.72 if relative.x >= 0 else -1.72, clampf(relative.z, -1.8, DOCK_TIP))
+	return Vector2(relative.x, relative.z).distance_to(edge)
+
+func update_skull_storm(delta: float) -> void:
+	flash = move_toward(flash, 0.0, delta * 4.2)
+	if skull_weather > 0.26:
+		next_strike -= delta
+		if next_strike <= 0.0:
+			next_strike = weather_random.randf_range(5.8, 11.5)
+			var ground := skull_position + Vector3(weather_random.randf_range(-22.0, 22.0),
+				weather_random.randf_range(1.0, 7.0), weather_random.randf_range(-26.0, 8.0))
+			SKULL_ISLAND.strike(skull_bolt, ground, weather_random)
+			flash = 0.77
+			if skull_thunder != null:
+				skull_thunder.position = ground
+				skull_thunder.play()
+	else:
+		flash = 0.0
+	skull_bolt.visible = flash > 0.37
+
 func nearby() -> Dictionary:
 	if title_open:
 		return {}
@@ -1024,7 +1150,7 @@ func nearby() -> Dictionary:
 			if not state.heard.has(transmission.id) and sea_dist(transmission) < 6.0:
 				return {"label":"Ouvir boia","transmission":transmission}
 	for i in ports.size():
-		if sea_dist(ports[i]) < 6.1:
+		if dock_distance(ports[i]) < 5.0:
 			return {"label":"Atracar","port":i}
 	return {}
 
@@ -1062,7 +1188,7 @@ func interact() -> void:
 		hud.open_port(action.port)
 
 func deliver_letter(index: int) -> void:
-	if index != state.chapter or index >= 4 or sea_dist(ports[index]) >= 6.1:
+	if index != state.chapter or index >= 4 or dock_distance(ports[index]) >= 5.0:
 		return
 	hud.close_modal()
 	state.chapter += 1

@@ -144,7 +144,7 @@ func draw_island(port: Dictionary, index: int) -> void:
 	contour(outline(land_center,radius*1.29,index),Color("#48796988"),1.4)
 	draw_colored_polygon(points,Color("#bf9c66"))
 	draw_colored_polygon(outline(land_center-Vector2(.45,.10),radius*.81,index),Color("#d2b480"))
-	contour(points,COAST_INK,1.5)
+	contour(points,RUST if port.kind == "skull" else COAST_INK,1.5)
 	contour(outline(land_center,radius*.94,index),Color("#845939a8"),.80)
 	for i in 10:
 		var local := Vector2(sin(i*2.41+index)*radius.x*.66,cos(i*1.49-index)*radius.y*.66)

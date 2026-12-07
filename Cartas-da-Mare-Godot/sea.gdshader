@@ -10,7 +10,7 @@ uniform vec3 sun_direction = vec3(0.5, 0.5, -0.5);
 uniform vec2 boat_position;
 uniform vec2 heading = vec2(1.0, 0.0);
 uniform vec2 shore = vec2(3000.0);
-uniform vec2 coast_centers[9];
+uniform vec2 coast_centers[12];
 uniform int wake_count;
 uniform float speed_foam;
 uniform vec4 wake_trail[10];
@@ -39,7 +39,7 @@ varying float crest;
 void vertex() {
 	sea_position = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xz;
 	float distance_sq = 5776.0;
-	for (int i = 0; i < 9; i++) {
+	for (int i = 0; i < 12; i++) {
 		vec2 coast = sea_position - coast_centers[i];
 		distance_sq = min(distance_sq, dot(coast, coast));
 	}

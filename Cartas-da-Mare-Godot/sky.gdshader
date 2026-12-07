@@ -1,6 +1,7 @@
 shader_type sky;
 
 uniform float night;
+uniform float lightning;
 uniform float title_sky;
 uniform float sunset;
 uniform float weather;
@@ -69,5 +70,5 @@ void sky() {
 	vec3 title_blue = mix(vec3(0.016,0.039,0.094),vec3(0.142,0.242,0.417),horizon_fade);
 	title_blue += vec3(0.08,0.14,0.27)*smoothstep(0.37,0.72,upper)*smoothstep(0.025,0.23,altitude);
 	title_blue *= 1.0-mantle*0.78;
-	COLOR = mix(sky_color,title_blue,title_sky*0.70);
+	COLOR = mix(sky_color,title_blue,title_sky*0.70) + vec3(0.21, 0.27, 0.39) * lightning;
 }

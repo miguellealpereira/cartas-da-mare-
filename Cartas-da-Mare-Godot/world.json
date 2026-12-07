@@ -196,6 +196,51 @@
           "line": "“Vi uma raia por aqui quando o mar estava tão liso que dava para desenhar nele.”"
         }
       ]
+    },
+    {
+      "name": "Ilha da Pedra Azul",
+      "x": -0.99,
+      "y": -0.48,
+      "roof": "#45646e",
+      "kind": "outpost",
+      "people": [
+        {
+          "id": "rui",
+          "name": "Rui",
+          "role": "Barqueiro",
+          "line": "“A maré cobre as pedras azuis e depois deixa cada uma brilhar. Observe da doca quando escurecer.”"
+        }
+      ]
+    },
+    {
+      "name": "Enseada dos Vagalumes",
+      "x": 0.87,
+      "y": 1.8,
+      "roof": "#a66f52",
+      "kind": "outpost",
+      "people": [
+        {
+          "id": "sol",
+          "name": "Sol",
+          "role": "Vigia do baixio",
+          "line": "“Há um cais iluminado na Ilha da Caveira. Procure pelo sul, onde as pedras se abrem.”"
+        }
+      ]
+    },
+    {
+      "name": "Ilha da Caveira",
+      "x": 2.16,
+      "y": -1.03,
+      "roof": "#534a55",
+      "kind": "skull",
+      "people": [
+        {
+          "id": "celina",
+          "name": "Celina",
+          "role": "Operadora de rádio",
+          "line": "“Há dias que chove aqui. Pelo rádio, o resto do arquipélago jura que viu o sol. Saia pelo mesmo canal iluminado por onde entrou.”"
+        }
+      ]
     }
   ],
   "supplies": [
