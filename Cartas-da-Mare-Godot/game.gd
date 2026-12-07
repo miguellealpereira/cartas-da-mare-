@@ -53,7 +53,7 @@ var wildlife_dwell: Dictionary
 var finishes: Dictionary
 var boat: Node3D
 var float_body: Node3D
-var hull_motion := Vector3.ZERO
+var hull_motion := Vector2.ZERO
 var hull_turn_rate := 0.0
 var camera: Camera3D
 var lighting: DirectionalLight3D
@@ -390,8 +390,12 @@ func build_sea() -> void:
 	# One continuous mesh, with smaller cells near the boat and larger cells further out.
 	var steps: PackedFloat32Array = [0.0]
 	var distance := 0.0
+	var cell := 2.45 if mobile_profile else 1.78
+	for i in range(1, 4):
+		steps.append(cell * i / 4.0)
+		steps.insert(0, -cell * i / 4.0)
 	for i in (30 if mobile_profile else 39):
-		distance += (2.45 if mobile_profile else 1.78) * pow(1.17, maxi(0, i - 13))
+		distance += cell * pow(1.17, maxi(0, i - 13))
 		steps.append(distance)
 		steps.insert(0, -distance)
 	var edge: int = steps.size()
@@ -554,26 +558,28 @@ func float_hull(delta: float, direction: Vector3) -> void:
 	var aft := (stern_left + stern_right) * 0.5
 	var port := (bow_left + stern_left) * 0.5
 	var starboard := (bow_right + stern_right) * 0.5
-	var height := (fore + aft) * 0.38 + wave(boat.position) * 0.24 + 0.10
+	var center := wave(boat.position)
+	# Heave follows the surface immediately. Keep the footprint average close to the center on steep crests.
+	var height := clampf((fore + aft) * 0.38 + center * 0.24, center - 0.06, center + 0.06) + 0.04
 	var trim := clampf(atan2(fore - aft, 3.28), -0.42, 0.42)
 	var lean := clampf(hull_turn_rate * absf(speed) * 0.016, -0.15, 0.15)
 	var heel := clampf(atan2(port - starboard, 1.24) + lean, -0.48, 0.48)
-	var target := Vector3(height, heel, trim)
-	var pose := Vector3(float_body.position.y, float_body.rotation.x, float_body.rotation.z)
+	var target := Vector2(heel, trim)
+	var pose := Vector2(float_body.rotation.x, float_body.rotation.z)
 	if delta > 0.0:
-		var frequency := Vector3(7.8, 8.2, 7.0)
+		var frequency := Vector2(14.0, 14.0)
 		var offset := pose - target
 		var drift := hull_motion + frequency * offset
-		var damping := Vector3(exp(-frequency.x * delta), exp(-frequency.y * delta), exp(-frequency.z * delta))
+		var damping := Vector2(exp(-frequency.x * delta), exp(-frequency.y * delta))
 		pose = target + (offset + drift * delta) * damping
 		hull_motion = (hull_motion - frequency * drift * delta) * damping
 	else:
 		pose = target
-		hull_motion = Vector3.ZERO
+		hull_motion = Vector2.ZERO
 	boat.rotation.y = -heading
-	float_body.position.y = pose.x
-	float_body.rotation.x = pose.y
-	float_body.rotation.z = pose.z
+	float_body.position.y = height
+	float_body.rotation.x = pose.x
+	float_body.rotation.z = pose.y
 	update_mooring()
 
 func update_wake(direction: Vector3) -> void:

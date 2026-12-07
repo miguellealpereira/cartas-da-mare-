@@ -136,10 +136,12 @@ void fragment() {
 	if (dot(from_hull.xz, from_hull.xz) < 6.3) {
 		float longitudinal = dot(from_hull, hull_forward);
 		float across = dot(from_hull, hull_side);
-		// The stem tapers at the bow; the stern has a broad transom.
-		float interior = 0.66 * smoothstep(-1.91, -1.56, longitudinal)
-			* (1.0 - smoothstep(0.91, 2.03, longitudinal));
-		if (abs(across) < interior) {
+		float local_height = dot(from_hull, cross(hull_side, hull_forward));
+		// Only cut inside the hull. Keep the surface intact below the bilge.
+		float interior = 0.60 * smoothstep(-1.85, -1.50, longitudinal)
+			* (1.0 - smoothstep(0.87, 1.91, longitudinal))
+			* smoothstep(-0.15, 0.04, local_height);
+		if (local_height > -0.15 && abs(across) < interior) {
 			discard;
 		}
 	}
