@@ -26,7 +26,7 @@ static func height(point: Vector2, clock: float, weather: float, exposure: float
 	return shaped * lerpf(1.0, packet, exposure) * swell_height + ripple * lerpf(0.07, 0.20 + weather * 0.15, exposure)
 
 # Keep the visual bow wave and the water sampled by the hull in the same place.
-static func bow_height(offset: Vector2, direction: Vector2, strength: float) -> float:
+static func bow_height(offset: Vector2, direction: Vector2, strength: float, clock: float) -> float:
 	if strength <= 0.0 or offset.length_squared() >= 25.0:
 		return 0.0
 	var along := offset.dot(direction)
@@ -36,4 +36,12 @@ static func bow_height(offset: Vector2, direction: Vector2, strength: float) -> 
 	var profile := arch * arch + width * width
 	var crest_body := maxf(0.0, 1.0 - profile)
 	var shoulder := maxf(0.0, 1.0 - profile * 0.64)
-	return strength * (1.28 * crest_body * crest_body - 0.28 * shoulder * shoulder)
+	var side_distance := absf(across)
+	var flank := smoothstep(0.62, 1.92, side_distance)
+	var phase := clock * 4.8 - 2.2 * side_distance + 0.45 * along
+	var collapse := flank * (0.82 + 0.18 * sin(phase))
+	var spill_arch := (along - 1.56 + 0.24 * across * across) * 0.64
+	var spill_span := (side_distance - 1.90) * 0.95
+	var spill := maxf(0.0, 1.0 - spill_arch * spill_arch - spill_span * spill_span)
+	return strength * (1.28 * crest_body * crest_body * (1.0 - 0.84 * collapse)
+		- 0.28 * shoulder * shoulder + 0.46 * collapse * spill * spill)

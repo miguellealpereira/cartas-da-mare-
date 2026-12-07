@@ -312,10 +312,10 @@ func build_dock_stage() -> void:
 	dock_art.alpha_scissor_threshold = .35
 	dock_art.cull_mode = BaseMaterial3D.CULL_DISABLED
 	var canvas := QuadMesh.new()
-	canvas.size = Vector2(3.00,3.63)
+	canvas.size = Vector2(3.00, 3.28)
 	dock_portrait = MeshInstance3D.new()
 	dock_portrait.mesh = canvas
-	dock_portrait.position = Vector3(0,2.59,0.08)
+	dock_portrait.position = Vector3(0, 2.42, 0.08)
 	dock_portrait.material_override = dock_art
 	dock_portrait.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	dock_stage.add_child(dock_portrait)
@@ -330,7 +330,7 @@ func view_dock(index: int, resident: String = "") -> void:
 	dock_stage.rotation.y = 0.34
 	dock_stage.visible = not resident.is_empty()
 	if dock_stage.visible:
-		dock_art.albedo_texture = load("res://art/%s-scene.svg"%resident)
+		dock_art.albedo_texture = load("res://art/residents/%s.webp" % resident)
 		dock_art.albedo_color = Color("#fff0db").lerp(Color("#9daec6"),current_weather()*0.55)
 	if changed:
 		update_camera(0.0)
@@ -720,7 +720,7 @@ func wave(point: Vector3) -> float:
 	var strength := bow_wave_strength()
 	if strength > 0.0:
 		var offset := (point - boat.position) / BOAT_SCALE
-		surface += OCEAN.bow_height(Vector2(offset.x, offset.z), travel_heading(forward(heading)), strength)
+		surface += OCEAN.bow_height(Vector2(offset.x, offset.z), travel_heading(forward(heading)), strength, time)
 	return surface
 
 func bow_wave_strength() -> float:
@@ -1163,7 +1163,7 @@ func update_camera(delta: float) -> void:
 		camera.position = port + Vector3(3.45+drift,2.95,11.65) * ISLAND_SCALE
 		camera.look_at(port + Vector3(1.48,2.76,1.50) * ISLAND_SCALE)
 		camera.fov = 53.0
-		dock_portrait.position.y = 2.59+sin(time*1.1)*.019
+		dock_portrait.position.y = 2.42+sin(time*1.1)*.019
 		return
 	lookout = lerpf(lookout, float(state.panorama), 1.0 - exp(-delta*2.7))
 	camera_heading = lerp_angle(camera_heading, heading + orbit, 1.0 - exp(-delta*lerpf(4.6,2.45,lookout)))
