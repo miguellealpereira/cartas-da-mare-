@@ -9,7 +9,17 @@ const CHART = preload("res://chart.gd")
 const PAPER_SHADER = preload("res://art/old_paper.gdshader")
 const TURN_SHADER = preload("res://art/page_turn.gdshader")
 const ATLAS_GRAIN = preload("res://art/atlas-paper.png")
-const MENU = ["Missões", "Fauna", "Rotas", "Porão"]
+const MENU = ["Missões", "Fauna", "Rotas", "Porão", "Lendas"]
+const PAGES = ["journal", "fauna", "routes", "cargo", "legends"]
+const GUIDES = {
+	"map": ["Carta náutica recebida", "Toque em uma ilha desenhada para marcar o rumo. A seta e a distância ficam no alto da tela."],
+	"journal": ["Diário de bordo recebido", "Em Missões você acompanha as entregas. Novas abas aparecem quando alguém conta uma história ou quando você avança na rota."],
+	"fauna": ["Páginas da fauna", "Cada pista indica horário e região. Mantenha a criatura no campo de visão para registrá-la. O ponto do encontro fica marcado no mapa."],
+	"routes": ["Rotas de navegação", "Toque no nome de um porto descoberto para marcar o rumo até ele."],
+	"cargo": ["Porão do barco", "Confira a madeira, os itens de missão e as melhorias já instaladas. O estaleiro usa madeira para melhorar seu barco."],
+	"legends": ["Lendas do arquipélago", "As histórias registram pistas dos moradores. Marque a próxima pista no mapa e volte ao personagem para contar o que achou."],
+	"errands": ["Pedidos dos moradores", "Os pedidos aparecem em Missões depois das conversas. Toque na tarefa para marcar o destino e volte ao morador com o que ele pediu."]
+}
 
 var game: Node3D
 var helm := Vector2.ZERO
@@ -46,6 +56,8 @@ var route_label: Label
 var notice_label: Label
 var dock_button: Button
 var view_button: Button
+var diary_button: Button
+var map_button: Button
 var wheel: Panel
 var knob: Panel
 var notice_token := 0
@@ -69,8 +81,8 @@ func _ready() -> void:
 	navigation.add_child(tools)
 	place(tools,1,0,1,0,-257,17,-18,72)
 	view_button = icon_action(tools,preload("res://art/icon-camera.svg"),"Câmera panorâmica",game.toggle_panorama)
-	icon_action(tools,preload("res://art/icon-diary.svg"),"Diário de bordo",open_journal)
-	icon_action(tools,preload("res://art/icon-chart.svg"),"Carta náutica",open_chart)
+	diary_button = icon_action(tools,preload("res://art/icon-diary.svg"),"Diário de bordo",use_journal)
+	map_button = icon_action(tools,preload("res://art/icon-chart.svg"),"Carta náutica",use_map)
 	icon_action(tools,preload("res://art/icon-settings.svg"),"Opções",open_options)
 
 	route_label = label("",18,GOLD)
@@ -306,6 +318,13 @@ func clear_children(parent: Node) -> void:
 		node.queue_free()
 
 func refresh() -> void:
+	map_button.visible = game.feature_available("map")
+	diary_button.visible = game.feature_available("journal")
+	var diary_hint := false
+	for key in PAGES + ["errands"]:
+		diary_hint = diary_hint or game.guide_pending(key)
+	update_tool_hint(map_button, game.guide_pending("map"), "Carta náutica")
+	update_tool_hint(diary_button, diary_hint, "Diário de bordo")
 	var goal: Dictionary = game.waypoint()
 	var suffix := "Mar aberto"
 	if not goal.is_empty():
@@ -473,6 +492,37 @@ func close_film() -> void:
 	film_card.hide()
 	navigation.show()
 
+func update_tool_hint(button: Button, pending: bool, title: String) -> void:
+	button.tooltip_text = title + (" · Novo" if pending else "")
+	button.modulate = Color("#ffcc80") if pending else Color.WHITE
+
+func use_map() -> void:
+	if game.feature_available("map"):
+		open_with_guide("map", open_chart)
+
+func use_journal() -> void:
+	if not game.feature_available("journal"):
+		return
+	if game.guide_pending("journal"):
+		open_with_guide("journal", open_journal)
+	elif page == 0 and game.guide_pending("errands"):
+		open_with_guide("errands", open_journal)
+	else:
+		open_journal()
+
+func open_with_guide(key: String, destination: Callable) -> void:
+	if not game.guide_pending(key):
+		destination.call()
+		return
+	var lesson: Array = GUIDES[key]
+	open_panel("COMO USAR", lesson[0])
+	paragraph(content, lesson[1])
+	action(content, "Entendi · Abrir", func():
+		game.dismiss_guide(key)
+		refresh()
+		destination.call()
+	)
+
 func open_chart() -> void:
 	open_panel("ARQUIPÉLAGO DO VIDRO","Carta náutica",true)
 	var chart: Control = CHART.new()
@@ -485,11 +535,25 @@ func open_journal() -> void:
 	open_panel("CADERNO DE NAVEGAÇÃO", "Diário de bordo", false, true)
 	clear_children(book_index)
 	for i in MENU.size():
-		var tab := action(book_index, MENU[i], change_page.bind(i))
+		var key: String = PAGES[i]
+		if not game.feature_available(key):
+			continue
+		var pending: bool = game.guide_pending(key) or (i == 0 and game.guide_pending("errands"))
+		var caption: String = MENU[i] + (" · Novo" if pending else "")
+		var tab := action(book_index, caption, change_page.bind(i))
 		tab.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		tab.disabled = i == page
-	var folio := label("%02d  /  %02d" % [page + 1, MENU.size()], 16, BROWN)
-	book_index.add_child(folio)
+	var topic: String = PAGES[page]
+	if page == 0 and game.guide_pending("errands"):
+		topic = "errands"
+	if game.guide_pending(topic):
+		var lesson: Array = GUIDES[topic]
+		section(lesson[0], lesson[1])
+		action(content, "Entendi", func():
+			game.dismiss_guide(topic)
+			refresh()
+			open_journal()
+		)
 	match page:
 		0:
 			section("Cartas da Maré · %d/4" % game.state.chapter, "O Farol do Vidro voltou a acender." if game.state.chapter >= 4 else "Próxima entrega em " + game.ports[game.state.chapter].name + ".")
@@ -509,36 +573,30 @@ func open_journal() -> void:
 				for i in int(game.state.dispatch):
 					var completed: Dictionary = game.data.dispatches[i]
 					section(completed.title, "Entrega registrada · " + game.ports[completed.port].name)
-			var orchard: int = game.state.orchard
-			section("Uma muda para Iara", ["Amália tem um pedido na Ilha do Pomar.","Leve a muda ao Porto da Linha.","Iara plantou a laranjeira."][orchard])
-			if orchard < 2:
-				action(content,"Marcar entrega da muda",game.mark.bind("port0" if orchard else "port5"))
-			var legend: int = game.state.legend
-			section("Triângulo das Bermudas", ["Fale com Celina na Estação do Sal.","Transmissões ouvidas: %d/3. Retorne à estação após a terceira gravação." % game.state.heard.size(),"O Aurora abrigou-se atrás de um recife durante a neblina."][legend])
-			if legend < 2:
-				var next := "port6"
-				if legend == 1:
-					for transmission in game.data.signals:
-						if not game.state.heard.has(transmission.id):
-							next = transmission.id
-							break
-				action(content,"Marcar etapa da investigação",game.mark.bind(next))
-			var ceramics: int = game.state.ceramics
-			section("Barro de tempestade",["Converse com Mara na Ilha da Cerâmica.","Leve o barômetro de barro até Celina, na Estação do Sal.","Celina colocou o barômetro na janela da estação."][ceramics])
-			if ceramics < 2:
-				action(content,"Marcar caminho do barômetro",game.mark.bind("port7" if ceramics==0 else "port6"))
-			var bells: int = game.state.bells
-			section("O som que volta",["Converse com Nilo na Ponta dos Sinos.","Badalos recuperados: %d/2. Volte a Nilo com os dois." % game.state.found_relics.size(),"Os sinos voltaram a tocar na ponta."][bells])
-			if bells<2:
-				action(content,"Marcar etapa dos sinos",game.mark.bind("port8" if bells==0 else game.bell_destination()))
+			if game.state.known_errands.has("orchard"):
+				var orchard: int = game.state.orchard
+				section("Uma muda para Iara", ["Amália tem um pedido na Ilha do Pomar.","Leve a muda ao Porto da Linha.","Iara plantou a laranjeira."][orchard])
+				if orchard < 2:
+					action(content,"Marcar entrega da muda",game.mark.bind("port0" if orchard else "port5"))
+			if game.state.known_errands.has("ceramics"):
+				var ceramics: int = game.state.ceramics
+				section("Barro de tempestade",["Converse com Mara na Ilha da Cerâmica.","Leve o barômetro de barro até Celina, na Estação do Sal.","Celina colocou o barômetro na janela da estação."][ceramics])
+				if ceramics < 2:
+					action(content,"Marcar caminho do barômetro",game.mark.bind("port7" if ceramics==0 else "port6"))
+			if game.state.known_errands.has("bells"):
+				var bells: int = game.state.bells
+				section("O som que volta",["Converse com Nilo na Ponta dos Sinos.","Badalos recuperados: %d/2. Volte a Nilo com os dois." % game.state.found_relics.size(),"Os sinos voltaram a tocar na ponta."][bells])
+				if bells<2:
+					action(content,"Marcar etapa dos sinos",game.mark.bind("port8" if bells==0 else game.bell_destination()))
 			for i in range(int(game.state.chapter)):
 				section(game.ports[i].title,game.ports[i].text)
-			for transmission in game.data.signals:
-				if game.state.heard.has(transmission.id):
-					section(transmission.name,transmission.clue)
 		1:
-			var creature: Dictionary = game.data.wildlife[species]
-			section("Página %d de %d · %d avistadas" % [species+1,game.data.wildlife.size(),game.state.sighted.size()],creature.name)
+			var available: Array = game.data.wildlife.filter(func(creature): return game.state.known_fauna.has(creature.id))
+			if available.is_empty():
+				return
+			species = clampi(species, 0, available.size() - 1)
+			var creature: Dictionary = available[species]
+			section("Página %d de %d · %d avistadas" % [species + 1, available.size(), game.state.sighted.size()], creature.name)
 			paragraph(content,creature.hint)
 			if game.state.sighted.has(creature.id):
 				var hour: float = game.state.sighted[creature.id]
@@ -549,12 +607,13 @@ func open_journal() -> void:
 			var pages := HBoxContainer.new()
 			content.add_child(pages)
 			action(pages,"← Anterior",change_species.bind(-1)).disabled = species == 0
-			action(pages,"Próxima →",change_species.bind(1)).disabled = species == game.data.wildlife.size()-1
+			action(pages,"Próxima →",change_species.bind(1)).disabled = species == available.size() - 1
 			if creature.id == "whale":
 				paragraph(content, "Jubarte, gaivota e peixe-papagaio: Animundo (animundo.app), CC BY 4.0. Escalas e movimentos adaptados ao jogo. Jubarte com material luminoso e sopro.")
 		2:
 			for i in game.ports.size():
-				action(content,game.ports[i].name,game.mark.bind("port%d" % i))
+				if game.revealed_port(i):
+					action(content,game.ports[i].name,game.mark.bind("port%d" % i))
 		3:
 			section("Madeira",str(game.state.wood))
 			for upgrade in game.data.upgrades:
@@ -572,13 +631,27 @@ func open_journal() -> void:
 					closest = item
 			if not closest.is_empty():
 				action(content,"Marcar madeira mais próxima",game.mark.bind(closest.id))
+		4:
+			var legend: int = game.state.legend
+			section("Triângulo das Bermudas", ["Fale com Celina na Estação do Sal.","Transmissões ouvidas: %d/3. Retorne à estação após a terceira gravação." % game.state.heard.size(),"O Aurora abrigou-se atrás de um recife durante a neblina."][legend])
+			if legend < 2:
+				var next := "port6"
+				if legend == 1:
+					for transmission in game.data.signals:
+						if not game.state.heard.has(transmission.id):
+							next = transmission.id
+							break
+				action(content,"Marcar etapa da investigação",game.mark.bind(next))
+			for transmission in game.data.signals:
+				if game.state.heard.has(transmission.id):
+					section(transmission.name,transmission.clue)
 
 func section(title: String, body: String) -> void:
 	content.add_child(label(title,21,BROWN))
 	paragraph(content,body)
 
 func change_page(index: int) -> void:
-	if index == page or page_tween != null:
+	if index == page or page_tween != null or not game.feature_available(PAGES[index]):
 		return
 	turn_page(index - page, func(): page = index)
 
@@ -629,6 +702,7 @@ func harbor_option(parent: Control, text: String, callback: Callable) -> Button:
 	return choice
 
 func open_port(index: int) -> void:
+	game.discover_from(index)
 	var site: Dictionary = game.ports[index]
 	stage_conversation(index,"Com quem quer conversar?","")
 	for i in site.people.size():
@@ -639,8 +713,15 @@ func open_port(index: int) -> void:
 func talk_to(index: int, person: int) -> void:
 	var site: Dictionary = game.ports[index]
 	var npc: Dictionary = site.people[person]
+	var fauna_before: int = game.state.known_fauna.size()
+	var errands_before: int = game.state.known_errands.size()
+	game.discover_from(index, npc.id)
 	stage_conversation(index,npc.name,npc.role,npc.id)
 	harbor_line(harbor_content,npc.line)
+	if game.state.known_fauna.size() > fauna_before:
+		harbor_line(harbor_content, "Pista anotada. Abra o diário e toque em Fauna para ver onde procurar.")
+	if game.state.known_errands.size() > errands_before:
+		harbor_line(harbor_content, "Nova anotação no diário. O botão do diário ficou destacado.")
 	if person == 0:
 		if index == game.state.chapter and index < 4:
 			harbor_option(harbor_content,"Entregar carta",game.deliver_letter.bind(index))
@@ -810,7 +891,7 @@ func _input(event: InputEvent) -> void:
 		if event.physical_keycode==KEY_C:
 			game.toggle_panorama()
 		else:
-			open_chart()
+			use_map()
 		get_viewport().set_input_as_handled()
 		return
 	if event is InputEventScreenTouch:

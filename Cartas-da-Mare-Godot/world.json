@@ -448,17 +448,19 @@
   "storyScenes": [
     [
       "Iara costura o rasgo da bolsa e reconhece a letra de Lídia.",
-      "Iara · “Leve esta lente ao estaleiro. E diga ao Bento que pode reclamar do atraso quando me vir.”"
+      "Iara · “Leve esta lente ao estaleiro. E diga ao Bento que pode reclamar do atraso quando me vir.”",
+      "Antes de você voltar ao cais, Iara enfia um diário na bolsa. “Depois me conte por onde essa carta passou.”"
     ],
     [
       "Bento vira a lente contra a janela. Três bolhas riscam o vidro.",
       "Bento · “Minha mãe fazia a luz piscar três vezes. Era o jeito dela dizer que tinha chegado bem.”",
-      "No verso do recibo para Lídia, ele escreve apenas: “Posso passar para o café?”"
+      "No verso do recibo para Lídia, ele escreve apenas: “Posso passar para o café?”",
+      "Bento marca as rotas conhecidas e desenha uma fênix na margem do diário. “Procure perto da baía, enquanto o sol cai.”"
     ],
     [
       "Lídia lê o bilhete do irmão duas vezes. Tem farinha até os cotovelos.",
       "Lídia · “Eu mesma apaguei o farol. Comecei a esquecer coisas na escada. Tive vergonha de pedir ajuda.”",
-      "Ela pega o rádio para chamar Bento. Você leva a lente ao farol."
+      "Ela pega o rádio para chamar Bento. Antes de partir com a lente, você anota a pista de Lídia sobre uma jubarte luminosa."
     ],
     [
       "Você segura a lanterna enquanto Lídia e Bento encaixam a lente.",
@@ -471,7 +473,7 @@
     "lines": [
       "Você acorda na Doca da Agulha. Há onze noites que as janelas do Farol do Vidro ficam escuras.",
       "Na tábua do cais, a maré deixou uma bolsa de correio. Tem sal no fecho, seu antigo carimbo de carteiro e uma carta para Dona Iara.",
-      "Seu barco está amarrado ao cais. Quando quiser, embarque e siga para o Porto da Linha."
+      "Dalva deixou uma carta náutica no barco. Embarque, abra o mapa e siga para o Porto da Linha."
     ],
     "subject": null
   },

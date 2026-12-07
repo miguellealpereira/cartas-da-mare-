@@ -51,7 +51,8 @@ const INITIAL_STATE := {
 	"orchard": 0, "legend": 0, "heard": [], "sighted": {}, "target": "mail", "intro": false,
 	"weather": 0.0, "storm_target": 0.0, "weather_timer": 0.0, "front_bearing": null, "panorama": false, "boarded": false,
 	"sighting_places": {}, "ceramics": 0, "bells": 0, "found_relics": [],
-	"dispatch": 0, "aurora_bag": false
+	"dispatch": 0, "aurora_bag": false,
+	"guide_started": false, "known_ports": [], "known_fauna": [], "known_errands": [], "guide_seen": []
 }
 var state := INITIAL_STATE.duplicate(true)
 var save_message := ""
@@ -861,7 +862,9 @@ func set_quality(level: int) -> void:
 
 func begin_new_game() -> void:
 	var start := at(ports[DEPARTURE_PORT])
-	var result := SAVE_SYSTEM.new_voyage(SAVE_PATH, INITIAL_STATE, start)
+	var defaults := INITIAL_STATE.duplicate(true)
+	defaults.guide_started = true
+	var result := SAVE_SYSTEM.new_voyage(SAVE_PATH, defaults, start)
 	if result != OK:
 		hud.message("NOVO JOGO", "Não foi possível reiniciar", "O progresso anterior foi mantido.")
 		return
@@ -1147,6 +1150,7 @@ func finish_dispatch(index: int) -> void:
 		return
 	hud.close_modal()
 	state.dispatch += 1
+	story_discoveries()
 	state.target = "mail"
 	save_game()
 	start_film(entry.title, entry.lines, index, "ROTA DO AURORA · %d/%d" % [state.dispatch, data.dispatches.size()])
@@ -1180,13 +1184,83 @@ func handle_pickups() -> void:
 		holder.visible = state.bells == 1 and not state.found_relics.has(relic.id)
 		holder.position.y = wave(holder.position)
 
+func feature_available(key: String) -> bool:
+	match key:
+		"map":
+			return state.boarded
+		"journal":
+			return state.chapter >= 1 or state.known_errands.size() > 0 or state.known_fauna.size() > 0
+		"routes":
+			return state.chapter >= 2 or state.known_ports.has("1") and state.known_ports.size() >= 3
+		"fauna":
+			return not state.known_fauna.is_empty()
+		"legends":
+			return state.known_errands.has("legend")
+		"cargo":
+			return state.chapter >= 2 or state.wood > 0 or not state.installed.is_empty() or state.orchard > 0 or state.ceramics > 0
+		"errands":
+			return state.known_errands.any(func(item): return item != "legend")
+	return false
+
+func revealed_port(index: int) -> bool:
+	if state.known_ports.has(str(index)) or index == DEPARTURE_PORT:
+		return true
+	if index < 4:
+		return index <= state.chapter
+	if index < 9:
+		return state.chapter >= 3
+	return state.chapter >= 4 and index <= 8 + state.dispatch
+
+func discover_from(port: int, resident: String = "") -> void:
+	var key := str(port)
+	var changed := false
+	if not state.known_ports.has(key):
+		state.known_ports.append(key)
+		changed = true
+	var clue := ""
+	if port == 0 and resident == "rui":
+		clue = "phoenix"
+	elif (port == 2 and resident == "lidia") or (port == 6 and resident == "celina"):
+		clue = "whale"
+	elif port in [8, 10] and resident == "sol":
+		clue = "manta"
+	if not clue.is_empty() and not state.known_fauna.has(clue):
+		state.known_fauna.append(clue)
+		changed = true
+	var errands := {5: ["amalia", "orchard"], 6: ["celina", "legend"],
+		7: ["mara", "ceramics"], 8: ["nilo", "bells"]}
+	if errands.has(port) and errands[port][0] == resident:
+		var errand: String = errands[port][1]
+		if not state.known_errands.has(errand):
+			state.known_errands.append(errand)
+			changed = true
+	if changed:
+		save_game()
+
+func story_discoveries() -> void:
+	var known: Array = state.known_fauna
+	if state.chapter >= 2 and not known.has("phoenix"):
+		known.append("phoenix")
+	if state.chapter >= 3 and not known.has("whale"):
+		known.append("whale")
+	if state.dispatch >= 1 and not known.has("manta"):
+		known.append("manta")
+
+func dismiss_guide(key: String) -> void:
+	if not state.guide_seen.has(key):
+		state.guide_seen.append(key)
+		save_game()
+
+func guide_pending(key: String) -> bool:
+	return feature_available(key) and not state.guide_seen.has(key)
+
 func update_wildlife(delta: float, paused: bool) -> void:
 	for creature in data.wildlife:
 		var animal: Node3D = animal_nodes[creature.id]
 		var start: float = creature.window[0]
 		var end: float = creature.window[1]
 		var here: bool = state.clock >= start and state.clock < end if start < end else state.clock >= start or state.clock < end
-		animal.visible = here and sea_dist(creature) < 112
+		animal.visible = here and state.known_fauna.has(creature.id) and sea_dist(creature) < 112
 		if not animal.visible:
 			wildlife_dwell[creature.id] = 0
 			continue
@@ -1279,7 +1353,7 @@ func interact() -> void:
 	if action.get("boarding",false):
 		state.boarded = true
 		courier.hide()
-		hud.notice("Carta para Iara · Porto da Linha")
+		hud.notice("Carta náutica recebida · Toque no botão destacado")
 		hud.refresh()
 		save_game()
 	elif action.has("dispatch_bag"):
@@ -1314,6 +1388,7 @@ func deliver_letter(index: int) -> void:
 		return
 	hud.close_modal()
 	state.chapter += 1
+	story_discoveries()
 	if state.chapter == 4:
 		state.target = "mail"
 	save_game()
@@ -1394,6 +1469,20 @@ func restore() -> void:
 	if saved.status != "ok":
 		return
 	state = saved.state
+	if not state.guide_started:
+		# Keep destinations and accomplishments from saves made before guides existed.
+		for key in ["map", "journal", "routes", "cargo"]:
+			if feature_available(key):
+				state.guide_seen.append(key)
+		for key in ["orchard", "legend", "ceramics", "bells"]:
+			if state[key] > 0:
+				state.known_errands.append(key)
+		for id in state.sighted:
+			state.known_fauna.append(id)
+		if state.target.begins_with("port"):
+			state.known_ports.append(state.target.trim_prefix("port"))
+		story_discoveries()
+		state.guide_started = true
 	state.dispatch = clampi(state.dispatch, 0, data.dispatches.size())
 	var stored: Array = saved.boat
 	if stored.size() == 2 and LIMITS.has_point(Vector2(stored[0], stored[1])):
@@ -1417,6 +1506,7 @@ func restore() -> void:
 func save_game() -> void:
 	if title_open or save_blocked:
 		return
+	state.guide_started = true
 	var result := SAVE_SYSTEM.write(SAVE_PATH, state, boat.position, heading)
 	if result != OK and not save_error_reported:
 		save_error_reported = true

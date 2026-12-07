@@ -240,7 +240,8 @@ func _draw() -> void:
 	if not next.is_empty():
 		draw_dashed_line(boat_point,coordinates(game.at(next)),RUST,1.55,7.1)
 	for i in game.ports.size():
-		draw_island(game.ports[i],i)
+		if game.revealed_port(i):
+			draw_island(game.ports[i], i)
 	for creature in game.data.wildlife:
 		if not game.state.sighted.has(creature.id):
 			continue
