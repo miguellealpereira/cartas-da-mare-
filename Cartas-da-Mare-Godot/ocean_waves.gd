@@ -33,5 +33,7 @@ static func bow_height(offset: Vector2, direction: Vector2, strength: float) -> 
 	var across := offset.dot(Vector2(-direction.y, direction.x))
 	var arch := (along - 2.0 + 0.42 * across * across) * 0.48
 	var width := across * 0.43
-	var crest_body := maxf(0.0, 1.0 - arch * arch - width * width)
-	return strength * crest_body * crest_body
+	var profile := arch * arch + width * width
+	var crest_body := maxf(0.0, 1.0 - profile)
+	var shoulder := maxf(0.0, 1.0 - profile * 0.64)
+	return strength * (1.28 * crest_body * crest_body - 0.28 * shoulder * shoulder)

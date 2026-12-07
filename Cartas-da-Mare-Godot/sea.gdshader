@@ -73,7 +73,7 @@ vec3 coastal_wave(vec2 delta, int island) {
 	float distance = radius - length(bearing * extent * scale) * erosion;
 	float from_break = distance - 2.7;
 	float phase = from_break + clock * 2.3 + dot(bearing, vec2(1.9, -2.6));
-	vec2 surge = wavelet(from_break, phase, 6.8, mix(0.15, 0.44, weather));
+	vec2 surge = wavelet(from_break, phase, 6.8, mix(0.27, 0.66, weather));
 	return vec3(surge.x, delta / radius * surge.y);
 }
 
@@ -104,10 +104,12 @@ vec3 stern_wave(vec2 point) {
 	float fade = smoothstep(0.08, 0.34, age) * (1.0 - smoothstep(1.04, 1.9, age));
 	float distance = sqrt(best);
 	float ridge = distance - (0.52 + 2.3 * age);
-	vec2 wash = wavelet(ridge, ridge + 1.57, 1.28 + age * 0.48, trail.w * fade * 0.72);
-	float trough = trail.w * fade * 0.34 * (1.0 - smoothstep(0.0, 1.35, distance));
-	float slope_trough = trail.w * fade * 0.34 * 6.0 * clamp(distance / 1.35, 0.0, 1.0)
-		* (1.0 - clamp(distance / 1.35, 0.0, 1.0)) / 1.35;
+	vec2 wash = wavelet(ridge, ridge + 1.57, 1.28 + age * 0.48, trail.w * fade * 1.12);
+	// The center of the wake sinks as the two shoulders spread away.
+	float channel = clamp(distance / (1.52 + age * 0.32), 0.0, 1.0);
+	float depth = trail.w * fade * 0.82;
+	float trough = depth * (1.0 - channel * channel * (3.0 - 2.0 * channel));
+	float slope_trough = depth * 6.0 * channel * (1.0 - channel) / (1.52 + age * 0.32);
 	return vec3(wash.x - trough, lateral / max(distance, 0.001) * (wash.y + slope_trough));
 }
 
@@ -126,7 +128,7 @@ vec3 wildlife_wave(vec2 point) {
 		float range_ = length(vec2(along, across));
 		float ring = range_ - (0.78 + 0.16 * sin(clock * 1.7));
 		float phase = ring + (clock * 3.2) + float(i) * 1.3;
-		vec2 ripple = wavelet(ring, phase, 0.62, animal.w * (i == 0 ? 0.30 : 0.12));
+		vec2 ripple = wavelet(ring, phase, 0.62, animal.w * (i == 0 ? 0.52 : 0.20));
 		vec2 gradient = (along * direction / length_scale + across * side / width_scale) / max(range_, 0.001);
 		displacement += vec3(ripple.x, ripple.y * gradient);
 	}
@@ -183,11 +185,14 @@ void vertex() {
 		// Curve the raised waterline back along both sides of the moving hull.
 		float arch = (along - 2.0 + 0.42 * across * across) * 0.48;
 		float width = across * 0.43;
-		float crest_body = max(0.0, 1.0 - arch * arch - width * width);
-		displacement += bow_wave_strength * crest_body * crest_body;
+		float profile = arch * arch + width * width;
+		float crest_body = max(0.0, 1.0 - profile);
+		float shoulder = max(0.0, 1.0 - profile * 0.64);
+		// As the crest rises, the wider shoulder pulls the surface below sea level.
+		displacement += bow_wave_strength * (1.28 * crest_body * crest_body - 0.28 * shoulder * shoulder);
 		vec2 arch_slope = 0.48 * (heading + 0.84 * across * side);
 		vec2 width_slope = 0.43 * side;
-		slope -= (4.0 * bow_wave_strength * crest_body / hull_size)
+		slope -= (4.0 * bow_wave_strength * (1.28 * crest_body - 0.1792 * shoulder) / hull_size)
 			* (arch * arch_slope + width * width_slope);
 	}
 	vec3 interactions = stern_wave(sea_position) + wildlife_wave(sea_position);
