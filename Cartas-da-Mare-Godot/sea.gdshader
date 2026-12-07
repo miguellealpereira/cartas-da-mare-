@@ -23,6 +23,10 @@ uniform sampler2D water_grain : repeat_enable, filter_linear_mipmap;
 uniform bool high_detail = true;
 uniform vec4 beacon_mirror;
 uniform float beacon_strength;
+uniform vec3 hull_origin;
+uniform vec3 hull_forward = vec3(1.0, 0.0, 0.0);
+uniform vec3 hull_side = vec3(0.0, 0.0, 1.0);
+varying vec3 water_world;
 
 varying vec2 sea_position;
 varying float swell;
@@ -57,6 +61,7 @@ void vertex() {
 	      + cos(cross_phase) * cross_amplitude * cross_dir
 	      + cos(short_phase) * short_amplitude * short_dir) * fade;
 	VERTEX.y += swell * fade;
+	water_world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 }
 
 float wake_at(vec2 p) {
@@ -120,6 +125,17 @@ float impact_rings(vec2 p, float distance, float intensity) {
 }
 
 void fragment() {
+	vec3 from_hull = water_world - hull_origin;
+	if (dot(from_hull.xz, from_hull.xz) < 6.3) {
+		float longitudinal = dot(from_hull, hull_forward);
+		float across = dot(from_hull, hull_side);
+		// The stem tapers at the bow; the stern has a broad transom.
+		float interior = 0.66 * smoothstep(-1.91, -1.56, longitudinal)
+			* (1.0 - smoothstep(0.91, 2.03, longitudinal));
+		if (abs(across) < interior) {
+			discard;
+		}
+	}
 	vec2 p = sea_position;
 	float depth = length(VERTEX);
 	float close_water = 1.0 - smoothstep(30.0,125.0,depth);

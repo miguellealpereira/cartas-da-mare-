@@ -17,7 +17,6 @@ const LIGHTHOUSE_MODEL = preload("res://art/models/lighthouse.glb")
 const JETTY_MODEL = preload("res://art/models/jetty.glb")
 const BOATHOUSE_MODEL = preload("res://art/models/boathouse.glb")
 const BOULDER_MODEL = preload("res://art/models/boulder.glb")
-const CLIFF_MODEL = preload("res://art/models/cliff.glb")
 const LOGS_MODEL = preload("res://art/models/logs.glb")
 const CRATE_MODEL = preload("res://art/models/crate.glb")
 const BUOY_MODEL = preload("res://art/models/buoy.glb")
@@ -430,11 +429,8 @@ func build_port(port: Dictionary, index: int) -> void:
 	LANDSCAPE.coast(self,island,index,port.kind)
 	for i in 4:
 		var bearing := i * 1.39 + index * 0.74
-		var rock_position := Vector3(cos(bearing) * 11.4, -0.45, -10 + sin(bearing) * 6.6)
+		var rock_position := Vector3(cos(bearing) * 11.9, -0.28, -10 + sin(bearing) * 7.2)
 		MODELS.place(BOULDER_MODEL, island, rock_position, Vector3(2.4, 2.8, 2.15), bearing)
-	for side in [-1.0, 1.0]:
-		MODELS.place(CLIFF_MODEL, island, Vector3(side * 8.15, -0.65, -4.1),
-			Vector3(0.32, 0.158, 0.44), side * 0.56)
 	for i in 5:
 		var x := sin((i + index) * 1.71) * (8.4 - i * 0.22)
 		var z := -10.6 - cos(i * 0.81 + index) * 4.8
@@ -718,6 +714,35 @@ func can_sail(point: Vector3) -> bool:
 			return false
 	return true
 
+func sail(steering: Vector2, delta: float) -> void:
+	var rudder := steering.x if absf(steering.x) > 0.08 else 0.0
+	var throttle := -steering.y
+	# A lateral command from rest also supplies minimal forward thrust.
+	if throttle >= 0.0:
+		throttle = maxf(throttle, absf(rudder) * 0.23)
+	var forward_limit := 17.5 if state.installed.has("engine") else 12.5
+	var desired := throttle * (forward_limit if throttle >= 0.0 else 4.5) * hull_thrust_factor(forward(heading))
+	speed = lerpf(speed, desired, 1.0 - exp(-delta * 2.45))
+	var distance := speed * delta
+	var radius := 3.15 if state.installed.has("rudder") else 4.45
+	var turn := clampf(distance * rudder / radius, -1.8 * delta, 1.8 * delta)
+	var half_turn := turn * 0.5
+	var chord := sin(half_turn) / half_turn if absf(half_turn) > 0.0001 else 1.0
+	var path := forward(heading + half_turn) * distance * chord
+	var clear := can_sail(boat.position + path)
+	chasing = absf(distance) > 0.012 and clear
+	if clear:
+		boat.position += path
+		heading = wrapf(heading + turn, -PI, PI)
+	else:
+		speed = 0.0
+
+func update_hull_waterline() -> void:
+	var pose := float_body.global_transform
+	sea_material.set_shader_parameter("hull_origin", pose.origin)
+	sea_material.set_shader_parameter("hull_forward", pose.basis.x)
+	sea_material.set_shader_parameter("hull_side", pose.basis.z)
+
 func _physics_process(delta: float) -> void:
 	if hud == null:
 		return
@@ -734,17 +759,7 @@ func _physics_process(delta: float) -> void:
 		steering.y += float(Input.is_physical_key_pressed(KEY_S) or Input.is_physical_key_pressed(KEY_DOWN))
 		steering.y -= float(Input.is_physical_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_UP))
 		steering = steering.limit_length()
-		var turn_rate := 2.27 if state.installed.has("rudder") else 1.62
-		heading = wrapf(heading + steering.x * delta * turn_rate, -PI, PI)
-		var top_speed := 12.5 if not state.installed.has("engine") else 17.5
-		var facing := forward(heading)
-		var thrust := hull_thrust_factor(facing)
-		var desired := -steering.y * (top_speed if steering.y < 0.0 else 4.5) * thrust
-		speed = lerpf(speed, desired, 1.0 - exp(-delta * 2.45))
-		var path := forward(heading) * speed * delta
-		chasing = path.length() > 0.012 and can_sail(boat.position + path)
-		if chasing:
-			boat.position += path
+		sail(steering, delta)
 		if steering.length() > 0.08 and not hud.looking:
 			orbit *= exp(-delta * 3.2)
 		handle_pickups()
@@ -757,6 +772,7 @@ func _physics_process(delta: float) -> void:
 		speed = 0.0
 	var direction := forward(heading)
 	float_hull(delta,direction)
+	update_hull_waterline()
 	var visual_clock: float = 19.28 if title_open else state.clock
 	var sun_angle := (visual_clock - 6.0) * TAU / 24.0
 	var sun_direction := Vector3(cos(sun_angle) * 0.90, sin(sun_angle) * 0.83, -0.37).normalized()

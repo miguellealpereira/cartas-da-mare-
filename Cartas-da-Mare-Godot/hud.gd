@@ -23,6 +23,11 @@ var harbor_content: VBoxContainer
 var harbor_name: Label
 var harbor_location: Label
 var harbor_scroll: ScrollContainer
+var book_scroll: ScrollContainer
+var book_header: HBoxContainer
+var scroll_finger := -1
+var scroll_grab := 0.0
+var active_scroll: ScrollContainer
 var film_card: PanelContainer
 var title_menu: VBoxContainer
 var play_button: Button
@@ -95,9 +100,17 @@ func _ready() -> void:
 	card = PanelContainer.new()
 	book_backdrop.add_child(card)
 	place(card, 0.18, 0.07, 0.82, 0.93, 0, 0, 0, 0)
-	var scroll := ScrollContainer.new()
+	var book_stack := VBoxContainer.new()
+	book_stack.add_theme_constant_override("separation", 11)
+	card.add_child(book_stack)
+	book_header = HBoxContainer.new()
+	book_stack.add_child(book_header)
+	book_scroll = ScrollContainer.new()
+	var scroll := book_scroll
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	card.add_child(scroll)
+	book_stack.add_child(scroll)
+	style_scrollbar(scroll)
 	content = VBoxContainer.new()
 	content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	content.add_theme_constant_override("separation", 9)
@@ -128,6 +141,7 @@ func _ready() -> void:
 	harbor_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	harbor_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	stack.add_child(harbor_scroll)
+	style_scrollbar(harbor_scroll)
 	harbor_content = VBoxContainer.new()
 	harbor_content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	harbor_content.add_theme_constant_override("separation",8)
@@ -290,6 +304,8 @@ func modal_open() -> bool:
 	return book_backdrop.visible or harbor_overlay.visible
 
 func close_modal() -> void:
+	scroll_finger = -1
+	active_scroll = null
 	book_backdrop.hide()
 	if harbor_overlay.visible:
 		harbor_overlay.hide()
@@ -320,8 +336,8 @@ func open_panel(kicker: String, title: String, wide: bool = false) -> void:
 	clear_children(content)
 	card.add_theme_stylebox_override("panel", style(PAPER, 12, 22, Color("#a47c55")))
 	book_backdrop.show()
-	var header := HBoxContainer.new()
-	content.add_child(header)
+	var header := book_header
+	clear_children(header)
 	var texts := VBoxContainer.new()
 	texts.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(texts)
@@ -629,14 +645,66 @@ func go_back() -> void:
 	elif not game.title_open:
 		open_options()
 
+func style_scrollbar(scroll: ScrollContainer) -> void:
+	scroll.scroll_deadzone = 12
+	scroll.follow_focus = false
+	var bar := scroll.get_v_scroll_bar()
+	bar.custom_minimum_size.x = 26
+	bar.add_theme_stylebox_override("scroll", style(Color("#342d28aa"), 7, 0))
+	bar.add_theme_stylebox_override("scroll_focus", style(Color("#342d28aa"), 7, 0))
+	bar.add_theme_stylebox_override("grabber", style(Color("#bc9566"), 7, 0))
+	bar.add_theme_stylebox_override("grabber_highlight", style(GOLD, 7, 0))
+	bar.add_theme_stylebox_override("grabber_pressed", style(CREAM, 7, 0))
+
+func drag_scrollbar(event: InputEvent) -> bool:
+	if event is InputEventScreenTouch and event.index == scroll_finger and (not event.pressed or event.canceled):
+		scroll_finger = -1
+		active_scroll = null
+		return true
+	if event is InputEventScreenTouch and event.pressed and not event.canceled and scroll_finger == -1:
+		var scroll := harbor_scroll if harbor_overlay.visible else book_scroll
+		var bar := scroll.get_v_scroll_bar()
+		var bounds := bar.get_global_rect()
+		if not bar.is_visible_in_tree() or not bounds.has_point(event.position):
+			return false
+		var travel := scroll_travel(bar, bounds.size.y)
+		var range_size := bar.max_value - bar.page - bar.min_value
+		var thumb_top := bounds.position.y + travel * (bar.value - bar.min_value) / maxf(range_size, 1.0)
+		var thumb_height := bounds.size.y - travel
+		scroll_grab = event.position.y - thumb_top
+		if scroll_grab < 0.0 or scroll_grab > thumb_height:
+			scroll_grab = thumb_height * 0.5
+		active_scroll = scroll
+		scroll_finger = event.index
+		move_scrollbar(event.position.y)
+		return true
+	if event is InputEventScreenDrag and event.index == scroll_finger:
+		move_scrollbar(event.position.y)
+		return true
+	return false
+
+func scroll_travel(bar: VScrollBar, height: float) -> float:
+	var ratio := bar.page / maxf(bar.max_value - bar.min_value, 1.0)
+	return maxf(0.0, height - maxf(1.0, height * ratio))
+
+func move_scrollbar(screen_y: float) -> void:
+	var bar := active_scroll.get_v_scroll_bar()
+	var bounds := bar.get_global_rect()
+	var travel := scroll_travel(bar, bounds.size.y)
+	if travel > 0.0:
+		var progress := clampf((screen_y - bounds.position.y - scroll_grab) / travel, 0.0, 1.0)
+		bar.value = lerpf(bar.min_value, bar.max_value - bar.page, progress)
+
 func _input(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_cancel"):
 		go_back()
 		get_viewport().set_input_as_handled()
 		return
-	if game.title_open:
+	if modal_open():
+		if drag_scrollbar(event):
+			get_viewport().set_input_as_handled()
 		return
-	if modal_open() or not game.film.is_empty():
+	if game.title_open or not game.film.is_empty():
 		return
 	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode in [KEY_C,KEY_M]:
 		if event.physical_keycode==KEY_C:
@@ -664,7 +732,7 @@ func _input(event: InputEvent) -> void:
 			steer_at(event.position)
 			get_viewport().set_input_as_handled()
 		elif event.index == orbit_touch:
-			game.orbit = wrapf(game.orbit - event.relative.x*0.008,-PI,PI)
+			game.orbit = wrapf(game.orbit + event.relative.x*0.008,-PI,PI)
 	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and not OS.has_feature("mobile"):
 		if event.pressed and wheel.get_global_rect().has_point(event.position):
 			touch = -2
@@ -676,4 +744,4 @@ func _input(event: InputEvent) -> void:
 		if touch == -2:
 			steer_at(event.position)
 		elif event.button_mask == MOUSE_BUTTON_MASK_RIGHT:
-			game.orbit = wrapf(game.orbit - event.relative.x*0.008,-PI,PI)
+			game.orbit = wrapf(game.orbit + event.relative.x*0.008,-PI,PI)

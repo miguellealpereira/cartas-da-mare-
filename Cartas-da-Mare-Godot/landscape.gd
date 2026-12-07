@@ -1,12 +1,13 @@
 extends RefCounted
 
-const SEGMENTS := 21
+const SEGMENTS := 35
 
 static func perimeter(index: int, level: float, radius: Vector2) -> Array[Vector3]:
 	var ring: Array[Vector3] = []
 	for i in SEGMENTS:
 		var angle := TAU*i/SEGMENTS
-		var kink := 0.94+0.086*sin(angle*3.0+index*1.42)+0.048*cos(angle*6.0-index*0.71)
+		var kink := 0.94 + 0.086 * sin(angle * 3.0 + index * 1.42) + 0.048 * cos(angle * 6.0 - index * 0.71)
+		kink += 0.034 * sin(angle * 13.0 + level * 0.8 + index)
 		ring.append(Vector3(cos(angle)*radius.x*kink,
 			level+(sin(angle*5+index)*0.23+cos(angle*3-index)*0.19)*smoothstep(-1.0,1.5,level),
 			-10.0+sin(angle)*radius.y*kink))
@@ -29,7 +30,9 @@ static func coast(game: Node3D, island: Node3D, index: int, kind: String) -> voi
 	elif kind == "bells":
 		tint = ["#657268","#566d62"]
 	for i in SEGMENTS:
-		triangle(mesh,Vector3(0,3.54,-10),turf[i],turf[(i+1)%SEGMENTS],Color(tint[i%2]))
+		var next := (i + 1) % SEGMENTS
+		triangle(mesh, Vector3(0, 3.54, -10), turf[i], turf[next], Color(tint[i % 2]))
+		triangle(mesh, Vector3(0, -1.0, -10), base[next], base[i], Color("#3c4a45"))
 	mesh.generate_normals()
 	mesh.index()
 	var land := MeshInstance3D.new()
