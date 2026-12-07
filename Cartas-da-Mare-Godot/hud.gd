@@ -207,9 +207,11 @@ func _ready() -> void:
 	var title_actions := HBoxContainer.new()
 	title_actions.add_theme_constant_override("separation", 9)
 	title_menu.add_child(title_actions)
-	play_button = title_action(title_actions, "Jogar", game.enter_game, 135)
-	title_action(title_actions, "Opções", open_options, 110)
-	title_action(title_actions, "Sair", game.quit_game, 87)
+	var continue_label := "Continuar" if game.state.intro or game.state.chapter > 0 else "Jogar"
+	play_button = title_action(title_actions, continue_label, game.enter_game, 108)
+	title_action(title_actions, "Novo jogo", confirm_new_game, 107)
+	title_action(title_actions, "Opções", open_options, 88)
+	title_action(title_actions, "Sair", game.quit_game, 66)
 	if not game.save_message.is_empty():
 		var recovery := label(game.save_message, 17, CREAM)
 		recovery.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -397,6 +399,14 @@ func open_panel(kicker: String, title: String, wide: bool = false, journal: bool
 	action(header,"Voltar",close_modal)
 	(content.get_parent() as ScrollContainer).set_deferred("scroll_vertical",0)
 
+func confirm_new_game() -> void:
+	title_menu.hide()
+	navigation.hide()
+	open_panel("NOVO JOGO", "Começar outra viagem?")
+	paragraph(content, "A campanha recomeça na Doca da Agulha. O progresso atual será guardado em uma cópia local.")
+	action(content, "Começar do início", game.begin_new_game)
+	action(content, "Cancelar", close_modal)
+
 func open_options() -> void:
 	title_menu.hide()
 	navigation.hide()
@@ -485,6 +495,20 @@ func open_journal() -> void:
 			section("Cartas da Maré · %d/4" % game.state.chapter, "O Farol do Vidro voltou a acender." if game.state.chapter >= 4 else "Próxima entrega em " + game.ports[game.state.chapter].name + ".")
 			if game.state.chapter < 4:
 				action(content,"Marcar próxima carta",game.mark.bind("mail"))
+			else:
+				var dispatch: Dictionary = game.current_dispatch()
+				var total: int = game.data.dispatches.size()
+				var summary := "O destino do Aurora foi registrado. As rotas de entrega continuam abertas."
+				if not dispatch.is_empty():
+					summary = dispatch.task
+					if game.state.aurora_bag and game.state.dispatch == 3:
+						summary = "A bolsa está a bordo. Siga pelo canal de luzes e entregue-a a Celina."
+				section("Rota do Aurora · %d/%d" % [game.state.dispatch, total], summary)
+				if not dispatch.is_empty():
+					action(content, "Marcar tarefa do Aurora", game.mark.bind("mail"))
+				for i in int(game.state.dispatch):
+					var completed: Dictionary = game.data.dispatches[i]
+					section(completed.title, "Entrega registrada · " + game.ports[completed.port].name)
 			var orchard: int = game.state.orchard
 			section("Uma muda para Iara", ["Amália tem um pedido na Ilha do Pomar.","Leve a muda ao Porto da Linha.","Iara plantou a laranjeira."][orchard])
 			if orchard < 2:
@@ -620,6 +644,12 @@ func talk_to(index: int, person: int) -> void:
 	if person == 0:
 		if index == game.state.chapter and index < 4:
 			harbor_option(harbor_content,"Entregar carta",game.deliver_letter.bind(index))
+		var dispatch: Dictionary = game.current_dispatch()
+		if not dispatch.is_empty() and dispatch.port == index:
+			if game.awaiting_aurora_bag():
+				harbor_line(harbor_content, "Celina · “A bolsa ainda está na boia ao sul. Traga-a para eu conferir o diário.”")
+			else:
+				harbor_option(harbor_content, dispatch.button, game.finish_dispatch.bind(index))
 		port_services(index,harbor_content)
 	harbor_option(harbor_content,"Outras conversas",open_port.bind(index))
 

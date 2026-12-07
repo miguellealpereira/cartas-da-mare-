@@ -46,12 +46,14 @@ const BOAT_SCALE := 1.19
 
 var data: Dictionary
 var ports: Array
-var state := {
+const INITIAL_STATE := {
 	"chapter": 0, "clock": 15.7, "wood": 0, "collected": [], "installed": [],
 	"orchard": 0, "legend": 0, "heard": [], "sighted": {}, "target": "mail", "intro": false,
 	"weather": 0.0, "storm_target": 0.0, "weather_timer": 0.0, "front_bearing": null, "panorama": false, "boarded": false,
-	"sighting_places": {}, "ceramics": 0, "bells": 0, "found_relics": []
+	"sighting_places": {}, "ceramics": 0, "bells": 0, "found_relics": [],
+	"dispatch": 0, "aurora_bag": false
 }
+var state := INITIAL_STATE.duplicate(true)
 var save_message := ""
 var save_blocked := false
 var save_error_reported := false
@@ -615,7 +617,7 @@ func swing_lamp(delta: float) -> void:
 	lamp_pivot.rotation = Vector3(lamp_angle.x, 0.0, lamp_angle.y)
 
 func build_pickups() -> void:
-	for item in data.supplies + data.signals + data.relics:
+	for item in data.supplies + data.signals + data.relics + [data.dispatch_marker]:
 		var holder := Node3D.new()
 		holder.position = at(item)
 		add_child(holder)
@@ -628,6 +630,8 @@ func build_pickups() -> void:
 			holder.hide()
 		else:
 			MODELS.place(BUOY_MODEL, holder, Vector3(0, 0.64, 0), Vector3.ONE * 0.82)
+			if item.id == data.dispatch_marker.id:
+				holder.hide()
 
 func build_wildlife() -> void:
 	for creature in data.wildlife:
@@ -680,8 +684,14 @@ func current_weather() -> float:
 func hull_thrust_factor(forward_direction: Vector3) -> float:
 	var weather := current_weather()
 	var exposure := wave_exposure(boat.position)
-	var climb := maxf(0.0, wave(boat.position + forward_direction * 2.5) - wave(boat.position - forward_direction * 1.7))
-	return clampf(1.0 - weather*(0.18 + exposure*0.19) - minf(climb*0.43,0.47), 0.32, 1.0)
+	var span := 4.05 * BOAT_SCALE
+	var fore := wave(boat.position + forward_direction * span * 0.58)
+	var aft := wave(boat.position - forward_direction * span * 0.42)
+	var grade := (fore - aft) / span
+	var climb := maxf(0.0, grade)
+	var descent := maxf(0.0, -grade)
+	return clampf(1.0 - weather * (0.15 + exposure * 0.22)
+		- minf(climb * 2.3, 0.48) + minf(descent * 0.35, 0.09), 0.33, 1.04)
 
 func float_hull(delta: float, direction: Vector3) -> void:
 	var side := Vector3(-direction.z, 0, direction.x)
@@ -698,13 +708,15 @@ func float_hull(delta: float, direction: Vector3) -> void:
 	var center := wave(boat.position)
 	# Heave follows the surface immediately. Keep the footprint average close to the center on steep crests.
 	var height := clampf((fore + aft) * 0.38 + center * 0.24, center - 0.06, center + 0.06) + 0.04
-	var trim := clampf(atan2(fore - aft, 3.28 * BOAT_SCALE), -0.42, 0.42)
+	var acceleration := (speed - prior_lamp_speed) / delta if delta > 0.001 else 0.0
+	var under_power := clampf(acceleration * 0.010, -0.085, 0.085)
+	var trim := clampf(atan2(fore - aft, 3.28 * BOAT_SCALE) + under_power, -0.42, 0.42)
 	var lean := clampf(hull_turn_rate * absf(speed) * 0.016, -0.15, 0.15)
 	var heel := clampf(atan2(port - starboard, 1.24 * BOAT_SCALE) + lean, -0.48, 0.48)
 	var target := Vector2(heel, trim)
 	var pose := Vector2(float_body.rotation.x, float_body.rotation.z)
 	if delta > 0.0:
-		var frequency := Vector2(14.0, 14.0)
+		var frequency := Vector2(11.5, 14.5)
 		var offset := pose - target
 		var drift := hull_motion + frequency * offset
 		var damping := Vector2(exp(-frequency.x * delta), exp(-frequency.y * delta))
@@ -847,6 +859,14 @@ func set_quality(level: int) -> void:
 	get_viewport().scaling_3d_scale = RESOLUTION_SCALES[quality_level]
 	sea_material.set_shader_parameter("high_detail", quality_level > 0)
 
+func begin_new_game() -> void:
+	var start := at(ports[DEPARTURE_PORT])
+	var result := SAVE_SYSTEM.new_voyage(SAVE_PATH, INITIAL_STATE, start)
+	if result != OK:
+		hud.message("NOVO JOGO", "Não foi possível reiniciar", "O progresso anterior foi mantido.")
+		return
+	get_tree().call_deferred("reload_current_scene")
+
 func return_to_title() -> void:
 	save_game()
 	get_tree().call_deferred("reload_current_scene")
@@ -881,8 +901,12 @@ func sail(steering: Vector2, delta: float) -> void:
 	if throttle >= 0.0:
 		throttle = maxf(throttle, absf(rudder) * 0.23)
 	var forward_limit := 17.5 if state.installed.has("engine") else 12.5
-	var desired := throttle * (forward_limit if throttle >= 0.0 else 4.5) * hull_thrust_factor(forward(heading))
-	speed = lerpf(speed, desired, 1.0 - exp(-delta * 2.45))
+	var facing := forward(heading)
+	var powered := absf(throttle) > 0.001
+	var resistance := hull_thrust_factor(facing if throttle >= 0.0 else -facing)
+	var desired := throttle * (forward_limit if throttle >= 0.0 else 4.5) * resistance
+	var response := 2.1 if powered else 1.12 + current_weather() * 0.58
+	speed = lerpf(speed, desired, 1.0 - exp(-delta * response))
 	var distance := speed * delta
 	var radius := 3.15 if state.installed.has("rudder") else 4.45
 	var turn := clampf(distance * rudder / radius, -1.8 * delta, 1.8 * delta)
@@ -890,6 +914,11 @@ func sail(steering: Vector2, delta: float) -> void:
 	hull_turn_rate = 0.0
 	var chord := sin(half_turn) / half_turn if absf(half_turn) > 0.0001 else 1.0
 	var path := forward(heading + half_turn) * distance * chord
+	if absf(speed) > 1.0:
+		var side := Vector3(-facing.z, 0.0, facing.x)
+		var across := wave(boat.position - side * BOAT_SCALE) - wave(boat.position + side * BOAT_SCALE)
+		var slip := clampf(across * wave_exposure(boat.position) * 0.66, -0.62, 0.62)
+		path += side * slip * delta
 	var clear := can_sail(boat.position + path)
 	chasing = absf(distance) > 0.012 and clear
 	if clear:
@@ -1025,6 +1054,7 @@ func _physics_process(delta: float) -> void:
 	sea_material.set_shader_parameter("shore", nearest_shore)
 	if not title_open:
 		update_wildlife(delta, paused)
+	update_dispatch_marker()
 	clock_timer += delta
 	if clock_timer > 0.09:
 		clock_timer = 0
@@ -1103,6 +1133,30 @@ func toggle_panorama() -> void:
 	hud.refresh()
 	save_game()
 
+func awaiting_aurora_bag() -> bool:
+	return state.chapter == 4 and state.dispatch == 3 and not state.aurora_bag
+
+func current_dispatch() -> Dictionary:
+	if state.chapter < 4 or state.dispatch >= data.dispatches.size():
+		return {}
+	return data.dispatches[state.dispatch]
+
+func finish_dispatch(index: int) -> void:
+	var entry := current_dispatch()
+	if entry.is_empty() or entry.port != index or awaiting_aurora_bag() or dock_distance(ports[index]) >= 5.0:
+		return
+	hud.close_modal()
+	state.dispatch += 1
+	state.target = "mail"
+	save_game()
+	start_film(entry.title, entry.lines, index, "ROTA DO AURORA · %d/%d" % [state.dispatch, data.dispatches.size()])
+
+func update_dispatch_marker() -> void:
+	var marker: Node3D = inventory_nodes[data.dispatch_marker.id]
+	marker.visible = awaiting_aurora_bag()
+	if marker.visible:
+		marker.position.y = wave(marker.position)
+
 func handle_pickups() -> void:
 	for item in data.supplies:
 		var holder: Node3D = inventory_nodes[item.id]
@@ -1161,7 +1215,12 @@ func update_wildlife(delta: float, paused: bool) -> void:
 func waypoint() -> Dictionary:
 	var target: String = state.target
 	if target == "mail":
-		return ports[state.chapter] if state.chapter < 4 else {}
+		if state.chapter < 4:
+			return ports[state.chapter]
+		if awaiting_aurora_bag():
+			return data.dispatch_marker
+		var entry := current_dispatch()
+		return {} if entry.is_empty() else ports[entry.port]
 	if target.begins_with("port"):
 		return ports[int(target.trim_prefix("port"))]
 	for item in data.supplies + data.signals + data.wildlife + data.relics:
@@ -1196,6 +1255,8 @@ func nearby() -> Dictionary:
 		return {}
 	if not state.boarded:
 		return {"label":"Embarcar","boarding":true}
+	if awaiting_aurora_bag() and sea_dist(data.dispatch_marker) < 6.5:
+		return {"label":"Recolher bolsa", "dispatch_bag":true}
 	if state.bells == 1:
 		for relic in data.relics:
 			if not state.found_relics.has(relic.id) and sea_dist(relic) < 6.0:
@@ -1220,6 +1281,12 @@ func interact() -> void:
 		courier.hide()
 		hud.notice("Carta para Iara · Porto da Linha")
 		hud.refresh()
+		save_game()
+	elif action.has("dispatch_bag"):
+		state.aurora_bag = true
+		state.target = "mail"
+		update_dispatch_marker()
+		hud.notice("Bolsa do Aurora recolhida · Leve-a a Celina")
 		save_game()
 	elif action.has("relic"):
 		var relic: Dictionary = action.relic
@@ -1247,6 +1314,8 @@ func deliver_letter(index: int) -> void:
 		return
 	hud.close_modal()
 	state.chapter += 1
+	if state.chapter == 4:
+		state.target = "mail"
 	save_game()
 	start_film(ports[index].title,data.storyScenes[index],index,"CARTA %d DE 4" % state.chapter)
 
@@ -1325,6 +1394,7 @@ func restore() -> void:
 	if saved.status != "ok":
 		return
 	state = saved.state
+	state.dispatch = clampi(state.dispatch, 0, data.dispatches.size())
 	var stored: Array = saved.boat
 	if stored.size() == 2 and LIMITS.has_point(Vector2(stored[0], stored[1])):
 		boat.position = Vector3(stored[0], 0, stored[1])

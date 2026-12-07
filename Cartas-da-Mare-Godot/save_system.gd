@@ -101,3 +101,25 @@ static func write(path: String, state: Dictionary, position: Vector3, heading: f
 		if result != OK:
 			return result
 	return DirAccess.rename_absolute(pending, path)
+
+static func new_voyage(path: String, defaults: Dictionary, start: Vector3) -> Error:
+	var archive := path + ".anterior-" + str(int(Time.get_unix_time_from_system())) + "-" + str(Time.get_ticks_msec())
+	for suffix in ["", ".bak", ".next"]:
+		if FileAccess.file_exists(path + suffix):
+			var result := DirAccess.copy_absolute(path + suffix, archive + suffix)
+			if result != OK:
+				return result
+	var pending := path + ".new-game"
+	var error := write(pending, defaults, start, 0.0)
+	if error != OK:
+		return error
+	# Replace pending recovery data before the main save. Older files remain in the archive.
+	error = DirAccess.copy_absolute(pending, path + ".restart-backup")
+	if error == OK:
+		error = DirAccess.rename_absolute(path + ".restart-backup", path + ".bak")
+	if error != OK:
+		return error
+	error = DirAccess.rename_absolute(pending, path)
+	if error == OK and FileAccess.file_exists(path + ".next"):
+		DirAccess.remove_absolute(path + ".next")
+	return error

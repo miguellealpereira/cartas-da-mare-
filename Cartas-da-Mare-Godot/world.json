@@ -382,6 +382,69 @@
       ]
     }
   ],
+  "dispatch_marker": {
+    "id": "bolsa_aurora",
+    "name": "Boia do Aurora",
+    "x": 2.19,
+    "y": -0.84
+  },
+  "dispatches": [
+    {
+      "port": 4,
+      "title": "O último saco de correio",
+      "task": "Volte à Doca da Agulha e fale com Dalva.",
+      "button": "Recolher o saco do Aurora",
+      "lines": [
+        "Farol aceso, você volta à doca pensando que a última carta já chegou.",
+        "Dalva tira debaixo do banco um saco seco com o carimbo do Aurora. “Achei na amarra. Tem cartas, mas arrancaram as etiquetas quando a água entrou.”",
+        "A única inscrição legível é Pedra Azul. Você embarca com o saco antes que a maré vire."
+      ]
+    },
+    {
+      "port": 9,
+      "title": "Endereços apagados",
+      "task": "Leve o saco do Aurora à Ilha da Pedra Azul.",
+      "button": "Entregar o saco de correio",
+      "lines": [
+        "Rui dispõe os envelopes no balcão. O papel do fundo tem a marca de uma lanterna com dois vidros.",
+        "“É da Enseada dos Vagalumes. Quem vive lá sabe quem estava a bordo.”",
+        "Ele devolve três cartas amarradas. A quarta, endereçada à própria mãe, fica aberta entre as mãos dele."
+      ]
+    },
+    {
+      "port": 10,
+      "title": "A última posição",
+      "task": "Entregue as cartas na Enseada dos Vagalumes.",
+      "button": "Entregar as cartas da Enseada",
+      "lines": [
+        "Sol reconhece os destinatários e separa as cartas para a ronda da manhã.",
+        "“O Aurora amarrou a bolsa de bordo a uma boia antes de sumir. O último sinal veio do sul da Ilha da Caveira.”",
+        "Sol marca a boia na carta. Recolha a bolsa e leve-a a Celina pelo canal das luzes."
+      ]
+    },
+    {
+      "port": 11,
+      "title": "A bolsa da tempestade",
+      "task": "Recolha a bolsa na boia e leve-a a Celina, na Ilha da Caveira.",
+      "button": "Entregar a bolsa a Celina",
+      "lines": [
+        "Celina abre a bolsa pelo lado seco e encontra o diário de bordo.",
+        "O Aurora tinha abrigado dois barcos de pesca durante o temporal. A tripulação saiu depois pelo canal, sem rádio para avisar que todos estavam bem.",
+        "No fim há uma carta dobrada, escrita quando ainda dava para ver o farol. É para Dona Iara. Você leva a notícia de volta."
+      ]
+    },
+    {
+      "port": 0,
+      "title": "O correio encontra casa",
+      "task": "Volte ao Porto da Linha e entregue a última carta a Dona Iara.",
+      "button": "Entregar a última carta",
+      "lines": [
+        "Iara lê a primeira linha na soleira. “O temporal passou. Estamos todos a salvo.” Ela se senta, aliviada.",
+        "Ela abre espaço na mesa, seca a bolsa e costura uma etiqueta nova. Desta vez, o seu nome está do lado de fora.",
+        "Quando você volta ao cais, há dois envelopes esperando sob a lamparina. O correio das ilhas tem carteiro outra vez."
+      ]
+    }
+  ],
   "storyScenes": [
     [
       "Iara costura o rasgo da bolsa e reconhece a letra de Lídia.",
@@ -407,7 +470,7 @@
     "title": "A primeira travessia",
     "lines": [
       "Você acorda na Doca da Agulha. Há onze noites que as janelas do Farol do Vidro ficam escuras.",
-      "Na tábua do cais, a maré deixou uma bolsa de correio. Tem sal no fecho e uma carta para Dona Iara.",
+      "Na tábua do cais, a maré deixou uma bolsa de correio. Tem sal no fecho, seu antigo carimbo de carteiro e uma carta para Dona Iara.",
       "Seu barco está amarrado ao cais. Quando quiser, embarque e siga para o Porto da Linha."
     ],
     "subject": null
