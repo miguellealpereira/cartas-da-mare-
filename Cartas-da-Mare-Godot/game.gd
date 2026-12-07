@@ -713,7 +713,10 @@ func wave(point: Vector3) -> float:
 		var u := from_break / 6.8
 		var falloff := maxf(0.0, 1.0 - u * u)
 		var phase := from_break + time * 2.3 + bearing.dot(Vector2(1.9, -2.6))
-		surface += lerpf(0.27, 0.66, weather) * falloff * falloff * sin(phase)
+		# Use the same breaking profile as the vertex shader for hull buoyancy.
+		var remaining := 0.22 + 0.78 * smoothstep(-0.65, 2.2, from_break + 2.7)
+		var profile := sin(phase) * (1.0 - 0.55 * cos(phase))
+		surface += lerpf(0.27, 0.66, weather) * falloff * falloff * profile * remaining
 	var strength := bow_wave_strength()
 	if strength > 0.0:
 		var offset := (point - boat.position) / BOAT_SCALE

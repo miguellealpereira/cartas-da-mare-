@@ -49,11 +49,15 @@ varying float exposure;
 varying float crest;
 
 // Profile carries height and the derivative in its direction of travel.
-vec2 wavelet(float distance, float phase, float width, float amplitude) {
+vec2 wavelet(float distance, float phase, float width, float amplitude, float steepness) {
 	float u = distance / width;
 	float falloff = max(0.0, 1.0 - u * u);
-	return amplitude * vec2(falloff * falloff * sin(phase),
-		falloff * (falloff * cos(phase) - 4.0 * u / width * sin(phase)));
+	float rise = sin(phase);
+	float turn = cos(phase);
+	float profile = rise * (1.0 + steepness * turn);
+	float profile_slope = turn + steepness * (turn * turn - rise * rise);
+	return amplitude * vec2(falloff * falloff * profile,
+		falloff * (falloff * profile_slope - 4.0 * u / width * profile));
 }
 
 vec3 coastal_wave(vec2 delta, int island) {
@@ -73,8 +77,12 @@ vec3 coastal_wave(vec2 delta, int island) {
 	float distance = radius - length(bearing * extent * scale) * erosion;
 	float from_break = distance - 2.7;
 	float phase = from_break + clock * 2.3 + dot(bearing, vec2(1.9, -2.6));
-	vec2 surge = wavelet(from_break, phase, 6.8, mix(0.27, 0.66, weather));
-	return vec3(surge.x, delta / radius * surge.y);
+	vec2 surge = wavelet(from_break, phase, 6.8, mix(0.27, 0.66, weather), -0.55);
+	// The steep face runs into shallow water and collapses against the shore.
+	float runup = clamp((distance + 0.65) / 2.85, 0.0, 1.0);
+	float remaining = 0.22 + 0.78 * runup * runup * (3.0 - 2.0 * runup);
+	float collapse_slope = 0.78 * 6.0 * runup * (1.0 - runup) / 2.85;
+	return vec3(surge.x * remaining, delta / radius * (surge.y * remaining + surge.x * collapse_slope));
 }
 
 vec3 stern_wave(vec2 point) {
@@ -104,7 +112,14 @@ vec3 stern_wave(vec2 point) {
 	float fade = smoothstep(0.08, 0.34, age) * (1.0 - smoothstep(1.04, 1.9, age));
 	float distance = sqrt(best);
 	float ridge = distance - (0.52 + 2.3 * age);
-	vec2 wash = wavelet(ridge, ridge + 1.57, 1.28 + age * 0.48, trail.w * fade * 1.12);
+	// The wake first steepens, then flattens and sends a smaller ripple outward.
+	float breaking = smoothstep(0.46, 0.95, age);
+	float spread = 1.28 + age * 0.48 + breaking * 0.82;
+	vec2 wash = wavelet(ridge, ridge + 1.38, spread,
+		trail.w * fade * mix(1.12, 0.47, breaking), mix(0.58, 0.06, breaking));
+	float spilled = ridge - mix(0.36, 1.18, breaking);
+	wash += wavelet(spilled, spilled + 1.48, 0.85 + breaking,
+		trail.w * fade * breaking * 0.33, 0.12);
 	// The center of the wake sinks as the two shoulders spread away.
 	float channel = clamp(distance / (1.52 + age * 0.32), 0.0, 1.0);
 	float depth = trail.w * fade * 0.82;
@@ -128,7 +143,7 @@ vec3 wildlife_wave(vec2 point) {
 		float range_ = length(vec2(along, across));
 		float ring = range_ - (0.78 + 0.16 * sin(clock * 1.7));
 		float phase = ring + (clock * 3.2) + float(i) * 1.3;
-		vec2 ripple = wavelet(ring, phase, 0.62, animal.w * (i == 0 ? 0.52 : 0.20));
+		vec2 ripple = wavelet(ring, phase, 0.62, animal.w * (i == 0 ? 0.52 : 0.20), 0.24);
 		vec2 gradient = (along * direction / length_scale + across * side / width_scale) / max(range_, 0.001);
 		displacement += vec3(ripple.x, ripple.y * gradient);
 	}
