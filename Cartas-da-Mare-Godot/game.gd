@@ -488,10 +488,14 @@ func build_port(port: Dictionary, index: int) -> void:
 	island.position = at(port)
 	island.scale = Vector3.ONE * ISLAND_SCALE
 	add_child(island)
-	LANDSCAPE.coast(self,island,index,port.kind)
+	harbor_collision.add_coast(LANDSCAPE.coast(self, island, index))
+	var terrain := island.get_node("Costa") as MeshInstance3D
 	for i in 4:
-		var bearing := i * 1.39 + index * 0.74
-		var rock_position := Vector3(cos(bearing) * 11.9, -0.28, -10 + sin(bearing) * 7.2)
+		var bearing := i * TAU / 4.0 + index * 0.74
+		var rim := LANDSCAPE.outline(index, bearing) * Vector2(13.25, 8.25)
+		var rock_position := Vector3(rim.x, -0.28, -10.0 + rim.y)
+		if absf(rim.x) < 2.4 and rim.y > 0.0:
+			continue
 		MODELS.place(BOULDER_MODEL, island, rock_position, Vector3(2.4, 2.8, 2.15), bearing)
 		harbor_collision.add_rock(island.to_global(rock_position), 1.67 * ISLAND_SCALE)
 	if port.kind == "skull":
@@ -503,11 +507,19 @@ func build_port(port: Dictionary, index: int) -> void:
 			var shape := Vector3(reef.z / 0.73, reef.w, reef.z * heading_random.randf_range(0.77, 1.0) / 0.76)
 			MODELS.place(BOULDER_MODEL, island, point, shape, heading_random.randf_range(-PI, PI))
 			harbor_collision.add_rock(island.to_global(point), reef.z * ISLAND_SCALE)
-	for i in (0 if port.kind == "skull" else 5):
-		var x := sin((i + index) * 1.71) * (8.4 - i * 0.22)
-		var z := -10.6 - cos(i * 0.81 + index) * 4.8
-		var size := 0.74 + fmod(float(i + index) * 0.38, 0.46)
-		COASTAL_MODELS.tree(island, Vector3(x, 3.30, z),
+	var tree_counts: Array[int] = [6, 3, 8, 3, 2, 12, 0, 4, 5, 2, 10, 0]
+	for i in tree_counts[index]:
+		var angle := 3.25 + i * 2.40
+		var radius := 0.48 + 0.37 * fmod(i * 0.618 + index * 0.29, 1.0)
+		var grove := LANDSCAPE.outline(index, angle) * Vector2(10.6, 6.5) * radius
+		var x := grove.x
+		# Reserve the settlement frontage for houses and dock lamps.
+		var z := -13.2 - absf(grove.y) * 0.72
+		var height := LANDSCAPE.ground_height(terrain, x, z)
+		if height < 3.0:
+			continue
+		var size := 0.72 + fmod(float(i + index) * 0.38, 0.46)
+		COASTAL_MODELS.tree(island, Vector3(x, height - 0.05, z),
 			i * 7 + index * 13, port.kind == "orchard", size)
 	if port.kind == "lighthouse":
 		var tower := MODELS.place(LIGHTHOUSE_MODEL, island, Vector3(2.84, 3.5, -10.7), Vector3.ONE * 0.51)
@@ -887,13 +899,6 @@ func sea_dist(point: Dictionary) -> float:
 func can_sail(point: Vector3, sweep: bool = true) -> bool:
 	if not LIMITS.has_point(Vector2(point.x, point.z)):
 		return false
-	for port in ports:
-		var center := at(port) - Vector3(0,0,10) * ISLAND_SCALE
-		var offset := point - center
-		var old_offset := boat.position - center
-		var depth := Vector2(offset.x / (14.2 * ISLAND_SCALE), offset.z / (8.1 * ISLAND_SCALE)).length_squared()
-		if depth < 1.0 and depth <= Vector2(old_offset.x / (14.2 * ISLAND_SCALE), old_offset.z / (8.1 * ISLAND_SCALE)).length_squared():
-			return false
 	return not harbor_collision.blocks(Vector2(boat.position.x, boat.position.z),
 		Vector2(point.x, point.z), sweep)
 

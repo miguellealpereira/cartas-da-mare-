@@ -1,5 +1,7 @@
 extends Control
 
+const LANDSCAPE = preload("res://landscape.gd")
+
 const INK := Color("#553d2a")
 const RUST := Color("#9d4c37")
 const PAPER_SHADER = preload("res://art/old_paper.gdshader")
@@ -44,10 +46,9 @@ func ink(text: String, where: Vector2, points: int, color: Color=INK) -> void:
 
 func outline(center: Vector2, radius: Vector2, seed: int) -> PackedVector2Array:
 	var shore := PackedVector2Array()
-	for j in 24:
-		var angle := TAU*j/24.0
-		var rim := 1.0+sin(angle*3+seed*0.89)*0.18+cos(angle*5-seed*.73)*.12+sin(angle*9+seed*1.6)*.065
-		shore.append(center+Vector2(cos(angle),sin(angle))*radius*rim)
+	for j in LANDSCAPE.SEGMENTS:
+		var angle := TAU * j / LANDSCAPE.SEGMENTS
+		shore.append(center + LANDSCAPE.outline(seed, angle) * radius)
 	return shore
 
 func contour(points: PackedVector2Array, tint: Color, stroke: float) -> void:
@@ -137,7 +138,7 @@ func hills(center: Vector2, size_: float, tint: Color) -> void:
 func draw_island(port: Dictionary, index: int) -> void:
 	var center := coordinates(game.at(port))
 	var land_center := center-Vector2(0,4)
-	var radius := Vector2(15.0+sin(index*2.2)*2.0,10.8+cos(index*1.9)*1.4)
+	var radius := Vector2(13.5, 9.0)
 	var points := outline(land_center,radius,index)
 	draw_colored_polygon(outline(land_center+Vector2(1.7,2),radius*1.39,index),COAST_WASH)
 	contour(outline(land_center,radius*1.54,index),Color("#416f6439"),1.2)
@@ -151,9 +152,11 @@ func draw_island(port: Dictionary, index: int) -> void:
 		var hatch := land_center+local
 		if Geometry2D.is_point_in_polygon(hatch,points):
 			draw_line(hatch,hatch+Vector2(2.4,-3.3),Color("#7a533a85"),.75,true)
-	for i in 3:
-		var peak := land_center+Vector2(-6.5+i*6.8,-1.1+sin(i*2+index)*2.4)
-		hills(peak,.70+sin(i+index)*.11,Color("#b2875d"))
+	var ridges: Vector2 = LANDSCAPE.RIDGES[index]
+	for side in [-1.0, 1.0]:
+		var height := ridges.x if side < 0.0 else ridges.y
+		if height >= 1.0:
+			hills(land_center + Vector2(side * 4.8, -2.0), 0.40 + height * 0.11, Color("#b2875d"))
 	draw_circle(center+Vector2(0,5.5),2.4,Color("#775041"))
 	add_caption(port.name,center,14,INK,16.3)
 	hits.append({"point":center,"id":"port%d"%index})
