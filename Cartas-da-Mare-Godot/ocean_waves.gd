@@ -14,7 +14,7 @@ static func height(point: Vector2, clock: float, weather: float, exposure: float
 	var swell := 0.0
 	for i in WAVES.size():
 		var wave: Vector4 = WAVES[i]
-		var phase := point.dot(Vector2(wave.x, wave.y)) - clock * (1.0 + weather * 0.35) * wave.z
+		var phase := point.dot(Vector2(wave.x, wave.y)) - clock * wave.z
 		swell += sin(phase + OFFSETS[i]) * wave.w
 	var packet_phase := point.dot(Vector2(0.026, -0.018)) - clock * 0.28
 	var packet := 0.78 + 0.22 * sin(packet_phase)

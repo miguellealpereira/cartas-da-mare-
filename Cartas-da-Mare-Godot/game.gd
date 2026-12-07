@@ -2,6 +2,7 @@ extends Node3D
 
 const HARBOR_COLLISION = preload("res://harbor_collision.gd")
 const SKULL_ISLAND = preload("res://skull_island.gd")
+const NIGHT_FOG = preload("res://night_fog.gd")
 const OCEAN = preload("res://ocean_waves.gd")
 const SAVE_SYSTEM = preload("res://save_system.gd")
 const SAVE_PATH = "user://cartas.json"
@@ -39,6 +40,8 @@ const RESOLUTION_SCALES := [0.62, 0.80, 1.0]
 const LIMITS = Rect2(-650, -840, 1480, 1640)
 const SKULL_PORT := 11
 const DOCK_TIP := 6.4
+const ISLAND_SCALE := 1.30
+const BOAT_SCALE := 1.19
 
 var data: Dictionary
 var ports: Array
@@ -84,6 +87,9 @@ var quality_level := 1
 var quality_window := 0.0
 var quality_frames := 0
 var quality_good_windows := 0
+var night_bank: Node3D
+var beach_audio: AudioStreamPlayer
+var rain_audio: AudioStreamPlayer
 var surf: AudioStreamPlayer
 var music: AudioStreamPlayer
 var title_music: AudioStreamPlayer
@@ -137,7 +143,7 @@ func _ready() -> void:
 	skull_position = at(ports[SKULL_PORT])
 	skull_bolt = SKULL_ISLAND.bolt(self)
 	for site in ports:
-		var center := at(site) - Vector3(0, 0, 10)
+		var center := at(site) - Vector3(0, 0, 10) * ISLAND_SCALE
 		coast_positions.append(Vector2(center.x, center.z))
 	weather_random.randomize()
 	build_sky()
@@ -152,11 +158,13 @@ func _ready() -> void:
 	build_mooring()
 	build_title_beam()
 	build_dock_stage()
+	night_bank = NIGHT_FOG.new()
+	add_child(night_bank)
 	restore()
 	if state.front_bearing == null:
 		state.front_bearing = weather_random.randf_range(-PI,PI)
 	if not state.boarded:
-		boat.position = at(ports[DEPARTURE_PORT]) + Vector3(3.7,0.0,5.8)
+		boat.position = at(ports[DEPARTURE_PORT]) + Vector3(3.7,0.0,5.8) * ISLAND_SCALE
 		var departure := at(ports[0]) - boat.position
 		heading = atan2(departure.z, departure.x)
 	starting_hull_position = boat.position
@@ -185,15 +193,11 @@ func _ready() -> void:
 	hud.show_title()
 	_physics_process(0.0)
 	if DisplayServer.get_name() != "headless":
-		surf = AudioStreamPlayer.new()
-		surf.stream = preload("res://surf.wav")
-		surf.stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
-		surf.stream.loop_end = 128000
-		surf.volume_db = -21.0
-		add_child(surf)
-		surf.play()
+		surf = ambient_loop(preload("res://audio/sea.ogg"), -23.0)
+		beach_audio = ambient_loop(preload("res://audio/beach.ogg"), -70.0)
+		rain_audio = ambient_loop(preload("res://audio/rain.ogg"), -70.0)
 		music = AudioStreamPlayer.new()
-		var melody: AudioStreamOggVorbis = preload("res://voyage.ogg")
+		var melody: AudioStreamOggVorbis = preload("res://audio/mystical-piano.ogg")
 		melody.loop = true
 		music.stream = melody
 		music.volume_db = -17.5
@@ -216,16 +220,25 @@ func _ready() -> void:
 		add_child(skull_thunder)
 		title_music.play()
 
+func ambient_loop(stream: AudioStreamOggVorbis, level: float) -> AudioStreamPlayer:
+	var channel := AudioStreamPlayer.new()
+	stream.loop = true
+	channel.stream = stream
+	channel.volume_db = level
+	add_child(channel)
+	channel.play()
+	return channel
+
 func place_title_boat() -> void:
 	var port := at(ports[LIGHTHOUSE_PORT])
-	boat.position = port + Vector3(3.65,0,5.85)
+	boat.position = port + Vector3(3.65,0,5.85) * ISLAND_SCALE
 	heading = -2.01
 	camera_heading = heading
 	courier.hide()
 
 func build_courier() -> void:
 	courier = Node3D.new()
-	courier.position = at(ports[DEPARTURE_PORT]) + Vector3(0,0.88,-1.10)
+	courier.position = at(ports[DEPARTURE_PORT]) + Vector3(0,0.88,-1.10) * ISLAND_SCALE
 	courier.rotation.y = 0.73
 	add_child(courier)
 	MODELS.place(COURIER_MODEL, courier, Vector3(0, 0.82, 0), Vector3.ONE * 0.86)
@@ -245,7 +258,7 @@ func update_mooring() -> void:
 	if not mooring.visible:
 		return
 	var port := at(ports[LIGHTHOUSE_PORT if title_open else DEPARTURE_PORT])
-	var cleat := port + Vector3(1.45, 1.13, DOCK_TIP - 0.38)
+	var cleat := port + Vector3(1.45, 1.13, DOCK_TIP - 0.38) * ISLAND_SCALE
 	var tie := float_body.to_global(Vector3(1.91,0.55,0))
 	var line := cleat - tie
 	mooring.position = (cleat + tie) * 0.5
@@ -303,7 +316,7 @@ func view_dock(index: int, resident: String = "") -> void:
 	dock_view_index = index
 	speed = 0.0
 	chasing = false
-	dock_stage.position = at(ports[index])+Vector3(-1.87,0,4.95)
+	dock_stage.position = at(ports[index])+Vector3(-1.87,0,4.95) * ISLAND_SCALE
 	dock_stage.rotation.y = 0.34
 	dock_stage.visible = not resident.is_empty()
 	if dock_stage.visible:
@@ -455,6 +468,8 @@ func build_sea() -> void:
 	sea_material.set_shader_parameter("foam_noise", preload("res://clouds.png"))
 	wake_uniform.resize(WAKE_POINTS)
 	sea_material.set_shader_parameter("coast_centers", coast_positions)
+	sea_material.set_shader_parameter("hull_size", BOAT_SCALE)
+	sea_material.set_shader_parameter("island_size", ISLAND_SCALE)
 	sea_material.set_shader_parameter("swell_components", PackedVector4Array(OCEAN.WAVES))
 	sea_material.set_shader_parameter("swell_offsets", PackedFloat32Array(OCEAN.OFFSETS))
 	water_geometry.material_override = sea_material
@@ -463,13 +478,14 @@ func build_sea() -> void:
 func build_port(port: Dictionary, index: int) -> void:
 	var island := Node3D.new()
 	island.position = at(port)
+	island.scale = Vector3.ONE * ISLAND_SCALE
 	add_child(island)
 	LANDSCAPE.coast(self,island,index,port.kind)
 	for i in 4:
 		var bearing := i * 1.39 + index * 0.74
 		var rock_position := Vector3(cos(bearing) * 11.9, -0.28, -10 + sin(bearing) * 7.2)
 		MODELS.place(BOULDER_MODEL, island, rock_position, Vector3(2.4, 2.8, 2.15), bearing)
-		harbor_collision.add_rock(island.position + rock_position, 1.67)
+		harbor_collision.add_rock(island.to_global(rock_position), 1.67 * ISLAND_SCALE)
 	if port.kind == "skull":
 		SKULL_ISLAND.build(self, island)
 		var heading_random := RandomNumberGenerator.new()
@@ -478,7 +494,7 @@ func build_port(port: Dictionary, index: int) -> void:
 			var point := Vector3(reef.x, -0.52, reef.y)
 			var shape := Vector3(reef.z / 0.73, reef.w, reef.z * heading_random.randf_range(0.77, 1.0) / 0.76)
 			MODELS.place(BOULDER_MODEL, island, point, shape, heading_random.randf_range(-PI, PI))
-			harbor_collision.add_rock(island.position + point, reef.z)
+			harbor_collision.add_rock(island.to_global(point), reef.z * ISLAND_SCALE)
 	for i in (0 if port.kind == "skull" else 5):
 		var x := sin((i + index) * 1.71) * (8.4 - i * 0.22)
 		var z := -10.6 - cos(i * 0.81 + index) * 4.8
@@ -515,7 +531,7 @@ func build_port(port: Dictionary, index: int) -> void:
 		if port.kind != "orchard":
 			MODELS.place(BOATHOUSE_MODEL, island, Vector3(4.7, 3.0, -12.1), Vector3.ONE * 0.79, -0.19)
 	MODELS.place(JETTY_MODEL, island, Vector3(0, -0.03, 5.45), Vector3(1.58, 0.80, 1.18))
-	harbor_collision.add_dock(Rect2(Vector2(island.position.x - 1.40, island.position.z - 5.10), Vector2(2.80, DOCK_TIP + 5.10)))
+	harbor_collision.add_dock(Rect2(Vector2(island.position.x, island.position.z) - Vector2(1.40, 5.10) * ISLAND_SCALE, Vector2(2.80, DOCK_TIP + 5.10) * ISLAND_SCALE))
 	if port.kind != "skull":
 		block(island, Vector3(0, 3.83, -7.0), Vector3(0.14, 0.52, 0.14), "#684d38")
 		add_harbor_lamp(island, Vector3(0, 4.09, -7.0), 11.0, 1.2)
@@ -527,7 +543,7 @@ func build_port(port: Dictionary, index: int) -> void:
 		for buoy in SKULL_ISLAND.CHANNEL_LIGHTS:
 			var mark := Vector3(buoy.x, 2.34, buoy.y)
 			block(island, mark - Vector3.UP * 1.35, Vector3(0.42, 2.7, 0.42), "#655547")
-			harbor_collision.add_rock(island.position + mark, 0.33)
+			harbor_collision.add_rock(island.to_global(mark), 0.33 * ISLAND_SCALE)
 			add_harbor_lamp(island, mark, 11.0, 2.0)
 
 func add_harbor_lamp(parent: Node3D, position_: Vector3, reach: float, energy: float) -> void:
@@ -546,6 +562,7 @@ func build_boat() -> void:
 	boat.position = at({"x":0.49,"y":0.83})
 	add_child(boat)
 	float_body = Node3D.new()
+	float_body.scale = Vector3.ONE * BOAT_SCALE
 	boat.add_child(float_body)
 	MODELS.place(FISHING_BOAT, float_body, Vector3(-0.04, -0.30, 0), Vector3(0.86, 0.78, 0.85), PI / 2.0)
 	block(float_body, Vector3(0.70, 1.73, 0.45), Vector3(0.055, 0.34, 0.055), "#614734")
@@ -572,7 +589,7 @@ func build_boat() -> void:
 	lamp_pivot.add_child(bow_lamp)
 
 func swing_lamp(delta: float) -> void:
-	var local_up := float_body.global_basis.transposed() * Vector3.UP
+	var local_up := float_body.global_basis.orthonormalized().transposed() * Vector3.UP
 	var acceleration := clampf((speed - prior_lamp_speed) / maxf(delta, 0.004), -9.0, 9.0)
 	var target := Vector2(local_up.z + hull_turn_rate * speed * 0.065,
 		-local_up.x - acceleration * 0.057).limit_length(0.60)
@@ -618,7 +635,7 @@ func wave_exposure(point: Vector3) -> float:
 	var location := Vector2(point.x, point.z)
 	for coast in coast_positions:
 		distance_sq = minf(distance_sq, location.distance_squared_to(coast))
-	return smoothstep(13.0, 76.0, sqrt(distance_sq))
+	return smoothstep(13.0 * ISLAND_SCALE, 76.0, sqrt(distance_sq))
 
 func wave(point: Vector3) -> float:
 	var exposure := wave_exposure(point)
@@ -637,12 +654,12 @@ func hull_thrust_factor(forward_direction: Vector3) -> float:
 
 func float_hull(delta: float, direction: Vector3) -> void:
 	var side := Vector3(-direction.z, 0, direction.x)
-	var bow := boat.position + direction * 1.74
-	var stern := boat.position - direction * 1.54
-	var bow_left := wave(bow - side * 0.52)
-	var bow_right := wave(bow + side * 0.52)
-	var stern_left := wave(stern - side * 0.72)
-	var stern_right := wave(stern + side * 0.72)
+	var bow := boat.position + direction * 1.74 * BOAT_SCALE
+	var stern := boat.position - direction * 1.54 * BOAT_SCALE
+	var bow_left := wave(bow - side * 0.52 * BOAT_SCALE)
+	var bow_right := wave(bow + side * 0.52 * BOAT_SCALE)
+	var stern_left := wave(stern - side * 0.72 * BOAT_SCALE)
+	var stern_right := wave(stern + side * 0.72 * BOAT_SCALE)
 	var fore := (bow_left + bow_right) * 0.5
 	var aft := (stern_left + stern_right) * 0.5
 	var port := (bow_left + stern_left) * 0.5
@@ -650,9 +667,9 @@ func float_hull(delta: float, direction: Vector3) -> void:
 	var center := wave(boat.position)
 	# Heave follows the surface immediately. Keep the footprint average close to the center on steep crests.
 	var height := clampf((fore + aft) * 0.38 + center * 0.24, center - 0.06, center + 0.06) + 0.04
-	var trim := clampf(atan2(fore - aft, 3.28), -0.42, 0.42)
+	var trim := clampf(atan2(fore - aft, 3.28 * BOAT_SCALE), -0.42, 0.42)
 	var lean := clampf(hull_turn_rate * absf(speed) * 0.016, -0.15, 0.15)
-	var heel := clampf(atan2(port - starboard, 1.24) + lean, -0.48, 0.48)
+	var heel := clampf(atan2(port - starboard, 1.24 * BOAT_SCALE) + lean, -0.48, 0.48)
 	var target := Vector2(heel, trim)
 	var pose := Vector2(float_body.rotation.x, float_body.rotation.z)
 	if delta > 0.0:
@@ -675,7 +692,7 @@ func update_wake(direction: Vector3) -> void:
 	while not trail_history.is_empty() and time - trail_history.back().z > WAKE_LIFETIME:
 		trail_history.pop_back()
 	var moving := chasing and absf(speed) > 2.4
-	var stern := boat.position - direction * (1.91 if speed >= 0.0 else -1.6)
+	var stern := boat.position - direction * (1.91 if speed >= 0.0 else -1.6) * BOAT_SCALE
 	var current := Vector4(stern.x, stern.z, time, clampf(absf(speed) / 22.0, 0, 1))
 	var count := 0
 	if moving:
@@ -719,7 +736,7 @@ func update_weather(delta: float) -> void:
 			state.weather_timer = weather_random.randf_range(36.0, 66.0)
 			hud.notice("Vento forte se aproximando")
 	var previous: float = state.weather
-	state.weather = lerpf(previous, state.storm_target, 1.0 - exp(-delta * 0.19))
+	state.weather = lerpf(previous, state.storm_target, 1.0 - exp(-delta * 0.105))
 	if state.storm_target <= 0.0 and previous >= 0.085 and state.weather < 0.085:
 		state.front_bearing = weather_random.randf_range(-PI,PI)
 
@@ -817,11 +834,11 @@ func can_sail(point: Vector3, sweep: bool = true) -> bool:
 	if not LIMITS.has_point(Vector2(point.x, point.z)):
 		return false
 	for port in ports:
-		var center := at(port) - Vector3(0,0,10)
+		var center := at(port) - Vector3(0,0,10) * ISLAND_SCALE
 		var offset := point - center
 		var old_offset := boat.position - center
-		var depth := Vector2(offset.x / 14.2, offset.z / 8.1).length_squared()
-		if depth < 1.0 and depth <= Vector2(old_offset.x / 14.2, old_offset.z / 8.1).length_squared():
+		var depth := Vector2(offset.x / (14.2 * ISLAND_SCALE), offset.z / (8.1 * ISLAND_SCALE)).length_squared()
+		if depth < 1.0 and depth <= Vector2(old_offset.x / (14.2 * ISLAND_SCALE), old_offset.z / (8.1 * ISLAND_SCALE)).length_squared():
 			return false
 	return not harbor_collision.blocks(Vector2(boat.position.x, boat.position.z),
 		Vector2(point.x, point.z), sweep)
@@ -854,8 +871,8 @@ func sail(steering: Vector2, delta: float) -> void:
 func update_hull_waterline() -> void:
 	var pose := float_body.global_transform
 	sea_material.set_shader_parameter("hull_origin", pose.origin)
-	sea_material.set_shader_parameter("hull_forward", pose.basis.x)
-	sea_material.set_shader_parameter("hull_side", pose.basis.z)
+	sea_material.set_shader_parameter("hull_forward", pose.basis.x.normalized())
+	sea_material.set_shader_parameter("hull_side", pose.basis.z.normalized())
 
 func _physics_process(delta: float) -> void:
 	if hud == null:
@@ -897,6 +914,7 @@ func _physics_process(delta: float) -> void:
 	var sun := sin(sun_angle)
 	var night := clampf((0.26 - sun) / 0.54, 0, 1)
 	var sunset := maxf(0, 1.0 - absf(sun) * 3.0)
+	night_bank.tick(self, delta, night)
 	var air := Color("#6e9690").lerp(Color("#29384f"), night).lerp(Color("#ba8063"), sunset * 0.43)
 	var weather := current_weather()
 	air = air.lerp(Color("#253447"), weather * 0.87)
@@ -908,6 +926,7 @@ func _physics_process(delta: float) -> void:
 	var front := approaching_front()
 	var wind := storm_direction()
 	sky_material.set_shader_parameter("lightning", flash)
+	sky_material.set_shader_parameter("night_mist", night_bank.density)
 	for light in harbor_lights:
 		light.visible = light.global_position.distance_squared_to(boat.position) < 6500.0 and (night > 0.22 or weather > 0.50)
 	var next_sky := Vector3(night, sunset, weather)
@@ -924,8 +943,8 @@ func _physics_process(delta: float) -> void:
 		sky_material.set_shader_parameter("night", night)
 		sky_material.set_shader_parameter("sunset", sunset)
 		sky_material.set_shader_parameter("weather", weather)
-	environment.fog_light_color = air
-	environment.fog_density = lerpf(0.007, 0.022, night) + weather * 0.020
+	environment.fog_light_color = air.lerp(Color("#4c6070"), night_bank.density * 0.68)
+	environment.fog_density = lerpf(0.007, 0.022, night) + weather * 0.020 + night_bank.density * 0.024
 	environment.ambient_light_color = Color("#a1b7b9").lerp(Color("#778eb3"),night).lerp(Color("#718094"),weather*0.62)
 	environment.ambient_light_energy = lerpf(0.82, 0.52, night) * (1.0 - weather*0.43)
 	var daylight := smoothstep(-0.19,0.42,sun)
@@ -943,9 +962,12 @@ func _physics_process(delta: float) -> void:
 	sea_material.set_shader_parameter("darkness", night)
 	sea_material.set_shader_parameter("weather", weather)
 	sea_material.set_shader_parameter("sunset", sunset)
+	sea_material.set_shader_parameter("night_mist", night_bank.density)
 	if surf != null:
-		surf.volume_db = -22.0 + weather * 6.0
-		surf.pitch_scale = 1.0 + weather * 0.17
+		var exposure := wave_exposure(boat.position)
+		surf.volume_db = -25.0 + exposure * 5.0 + weather * 3.0
+		beach_audio.volume_db = -71.0 + (1.0 - exposure) * 50.0
+		rain_audio.volume_db = -74.0 + smoothstep(0.10, 0.88, weather) * 55.0
 	if music != null:
 		var dread := 0.0 if title_open else 1.0 - smoothstep(78.0, 200.0, boat.position.distance_to(skull_position))
 		music.volume_db = -17.5 - weather * 6.2 + linear_to_db(maxf(0.0001, 1.0 - dread))
@@ -965,7 +987,7 @@ func _physics_process(delta: float) -> void:
 	var nearest_shore := Vector2(3000, 3000)
 	var shore_distance := 73.0 * 73.0
 	for site in ports:
-		var point := at(site) - Vector3(0, 0, 10)
+		var point := at(site) - Vector3(0, 0, 10) * ISLAND_SCALE
 		var camera_distance := camera.position.distance_squared_to(point)
 		if camera_distance < shore_distance:
 			shore_distance = camera_distance
@@ -999,8 +1021,8 @@ func update_camera(delta: float) -> void:
 	if title_open:
 		var port := at(ports[LIGHTHOUSE_PORT])
 		var ease := smoothstep(0.0,24.0,title_elapsed)
-		camera.position = port + Vector3(8.5 - ease*2.1,4.2 + sin(title_elapsed*0.6)*0.12,30.0 - ease*2.7)
-		camera.look_at(port + Vector3(16.3,6.3,-8.0))
+		camera.position = port + Vector3(8.5 - ease*2.1,4.2 + sin(title_elapsed*0.6)*0.12,30.0 - ease*2.7) * ISLAND_SCALE
+		camera.look_at(port + Vector3(16.3,6.3,-8.0) * ISLAND_SCALE)
 		camera.fov = 53.0
 		return
 	if not film.is_empty():
@@ -1017,15 +1039,15 @@ func update_camera(delta: float) -> void:
 	if dock_view_index >= 0:
 		var port := at(ports[dock_view_index])
 		var drift := sin(time*.22)*.12
-		camera.position = port + Vector3(3.45+drift,2.95,11.65)
-		camera.look_at(port + Vector3(1.48,2.76,1.50))
+		camera.position = port + Vector3(3.45+drift,2.95,11.65) * ISLAND_SCALE
+		camera.look_at(port + Vector3(1.48,2.76,1.50) * ISLAND_SCALE)
 		camera.fov = 53.0
 		dock_portrait.position.y = 2.59+sin(time*1.1)*.019
 		return
 	lookout = lerpf(lookout, float(state.panorama), 1.0 - exp(-delta*2.7))
 	camera_heading = lerp_angle(camera_heading, heading + orbit, 1.0 - exp(-delta*lerpf(4.6,2.45,lookout)))
 	var direction := forward(camera_heading)
-	var desired_distance := lerpf(9.25, 15.8, lookout)
+	var desired_distance := lerpf(8.85, 15.8, lookout)
 	var distance := desired_distance if can_sail(boat.position - direction * desired_distance, false) else 5.3
 	var right := Vector3(-direction.z, 0, direction.x)
 	var rise := float_body.position.y * 0.23
@@ -1113,7 +1135,7 @@ func waypoint() -> Dictionary:
 	return {}
 
 func dock_distance(port: Dictionary) -> float:
-	var relative := boat.position - at(port)
+	var relative := (boat.position - at(port)) / ISLAND_SCALE
 	var edge := Vector2(1.72 if relative.x >= 0 else -1.72, clampf(relative.z, -1.8, DOCK_TIP))
 	return Vector2(relative.x, relative.z).distance_to(edge)
 
@@ -1271,13 +1293,13 @@ func restore() -> void:
 	var stored: Array = saved.boat
 	if stored.size() == 2 and LIMITS.has_point(Vector2(stored[0], stored[1])):
 		boat.position = Vector3(stored[0], 0, stored[1])
-		if boat.position.distance_to(skull_position) < 60.0:
+		if boat.position.distance_to(skull_position) < 60.0 * ISLAND_SCALE:
 			var point := Vector2(boat.position.x, boat.position.z)
 			if harbor_collision.blocks(point, point, false):
 				var nearest := Vector3.INF
 				var closest_sq := INF
 				for step in SKULL_ISLAND.CHANNEL:
-					var candidate := skull_position + Vector3(step.x, 0.0, step.y)
+					var candidate := skull_position + Vector3(step.x, 0.0, step.y) * ISLAND_SCALE
 					var distance_sq := candidate.distance_squared_to(boat.position)
 					if distance_sq < closest_sq and can_sail(candidate, false):
 						nearest = candidate

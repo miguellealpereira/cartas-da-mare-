@@ -1,6 +1,6 @@
 extends RefCounted
 
-const CLEARANCE := 0.83
+const CLEARANCE := 0.98
 var rocks: Array[Vector3] = []
 var docks: Array[Rect2] = []
 

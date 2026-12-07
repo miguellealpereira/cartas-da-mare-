@@ -4,6 +4,9 @@ render_mode unshaded, cull_disabled;
 uniform float clock;
 uniform float darkness;
 uniform float weather;
+uniform float hull_size = 1.0;
+uniform float island_size = 1.0;
+uniform float night_mist = 0.0;
 uniform float title_sea;
 uniform float sunset;
 uniform vec3 sun_direction = vec3(0.5, 0.5, -0.5);
@@ -43,13 +46,13 @@ void vertex() {
 		vec2 coast = sea_position - coast_centers[i];
 		distance_sq = min(distance_sq, dot(coast, coast));
 	}
-	exposure = smoothstep(13.0, 76.0, sqrt(distance_sq));
+	exposure = smoothstep(13.0 * island_size, 76.0, sqrt(distance_sq));
 	exposure = pow(exposure, mix(1.0, 0.56, title_sea));
 	float crossed_swell = 0.0;
 	vec2 swell_slope = vec2(0.0);
 	for (int i = 0; i < 5; i++) {
 		vec4 component = swell_components[i];
-		float phase = dot(sea_position, component.xy) - clock * (1.0 + weather * 0.35) * component.z + swell_offsets[i];
+		float phase = dot(sea_position, component.xy) - clock * component.z + swell_offsets[i];
 		crossed_swell += sin(phase) * component.w;
 		swell_slope += cos(phase) * component.xy * component.w;
 	}
@@ -132,7 +135,7 @@ float impact_rings(vec2 p, float distance, float intensity) {
 }
 
 void fragment() {
-	vec3 from_hull = water_world - hull_origin;
+	vec3 from_hull = (water_world - hull_origin) / hull_size;
 	if (dot(from_hull.xz, from_hull.xz) < 6.3) {
 		float longitudinal = dot(from_hull, hull_forward);
 		float across = dot(from_hull, hull_side);
@@ -175,7 +178,7 @@ void fragment() {
 		      * max(0.3 * speed_foam, smoothstep(0.0, 0.48, swell) * 0.45)
 		      * smoothstep(-1.2, 0.65, along);
 	}
-	float radius = length((p - shore) / vec2(13.0, 7.6));
+	float radius = length((p - shore) / (vec2(13.0, 7.6) * island_size));
 	if (radius < 1.64) {
 		float band = smoothstep(0.7, 0.98, radius) * (1.0 - smoothstep(1.14, 1.64, radius));
 		float beach_phase = radius * 24.0 + clock * 2.6 + p.x * 0.13 + grain*2.3;
@@ -257,5 +260,7 @@ void fragment() {
 	spray = mix(spray, vec3(0.57,0.73,0.91), title_sea * 0.83);
 	float froth = clamp(foam,0.0,0.84)*close_water;
 	vec3 bubbles = mix(spray*vec3(0.62,0.76,0.83),spray,smoothstep(0.16,0.56,foam+grain*0.14));
-	ALBEDO = mix(base,bubbles,froth);
+	vec3 water_color = mix(base, bubbles, froth);
+	float sea_fog = smoothstep(13.0, 114.0, depth) * night_mist * 0.54;
+	ALBEDO = mix(water_color, vec3(0.11, 0.17, 0.22), sea_fog);
 }
