@@ -441,13 +441,14 @@ func build_sea() -> void:
 	var steps: PackedFloat32Array = [0.0]
 	var distance := 0.0
 	var cell := 2.45 if mobile_profile else 1.78
-	for i in range(1, 4):
-		steps.append(cell * i / 4.0)
-		steps.insert(0, -cell * i / 4.0)
-	for i in (30 if mobile_profile else 39):
-		distance += cell * pow(1.17, maxi(0, i - 13))
-		steps.append(distance)
-		steps.insert(0, -distance)
+	for i in (27 if mobile_profile else 36):
+		var spacing := cell * pow(1.17, maxi(0, i - 13))
+		var divisions := 4 if i < 2 else 1
+		for part in range(1, divisions + 1):
+			var offset := distance + spacing * part / divisions
+			steps.append(offset)
+			steps.insert(0, -offset)
+		distance += spacing
 	var edge: int = steps.size()
 	# The largest outer cell reaches beyond the camera far plane.
 	steps[0] = -1100.0
@@ -677,7 +678,18 @@ func wave(point: Vector3) -> float:
 	var exposure := wave_exposure(point)
 	if title_open:
 		exposure = pow(exposure, 0.56)
-	return OCEAN.height(Vector2(point.x, point.z), time, current_weather(), exposure, float(title_open))
+	var surface := OCEAN.height(Vector2(point.x, point.z), time, current_weather(), exposure, float(title_open))
+	var strength := bow_wave_strength()
+	if strength > 0.0:
+		var offset := (point - boat.position) / BOAT_SCALE
+		surface += OCEAN.bow_height(Vector2(offset.x, offset.z), travel_heading(forward(heading)), strength)
+	return surface
+
+func bow_wave_strength() -> float:
+	return 0.55 * smoothstep(0.65, 7.0, absf(speed))
+
+func travel_heading(direction: Vector3) -> Vector2:
+	return Vector2(direction.x, direction.z) * (-1.0 if speed < 0.0 else 1.0)
 
 func current_weather() -> float:
 	return lerpf(0.37,0.98,smoothstep(0.3,20.0,title_elapsed)) if title_open else maxf(float(state.weather), skull_weather)
@@ -1047,7 +1059,8 @@ func _physics_process(delta: float) -> void:
 	if not title_open:
 		voyage.animate(delta, time, boat.position, direction, night, weather, speed)
 	sea_material.set_shader_parameter("boat_position", Vector2(boat.position.x, boat.position.z))
-	sea_material.set_shader_parameter("heading", Vector2(direction.x, direction.z) * (-1.0 if speed < 0 else 1.0))
+	sea_material.set_shader_parameter("heading", travel_heading(direction))
+	sea_material.set_shader_parameter("bow_wave_strength", bow_wave_strength())
 	update_wake(direction)
 	update_camera(delta)
 	update_beacon_reflection()
