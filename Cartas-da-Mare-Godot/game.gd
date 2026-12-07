@@ -1,5 +1,6 @@
 extends Node3D
 
+const OCEAN = preload("res://ocean_waves.gd")
 const SAVE_SYSTEM = preload("res://save_system.gd")
 const SAVE_PATH = "user://cartas.json"
 const PAINT = preload("res://paint.gdshader")
@@ -52,6 +53,8 @@ var wildlife_dwell: Dictionary
 var finishes: Dictionary
 var boat: Node3D
 var float_body: Node3D
+var hull_motion := Vector3.ZERO
+var hull_turn_rate := 0.0
 var camera: Camera3D
 var lighting: DirectionalLight3D
 var environment: Environment
@@ -419,6 +422,8 @@ func build_sea() -> void:
 	sea_material.set_shader_parameter("foam_noise", preload("res://clouds.png"))
 	wake_uniform.resize(WAKE_POINTS)
 	sea_material.set_shader_parameter("coast_centers", coast_positions)
+	sea_material.set_shader_parameter("swell_components", PackedVector4Array(OCEAN.WAVES))
+	sea_material.set_shader_parameter("swell_offsets", PackedFloat32Array(OCEAN.OFFSETS))
 	water_geometry.material_override = sea_material
 	add_child(water_geometry)
 
@@ -526,13 +531,7 @@ func wave(point: Vector3) -> float:
 	var exposure := wave_exposure(point)
 	if title_open:
 		exposure = pow(exposure, 0.56)
-	var weather := current_weather()
-	var long_wave := sin(point.x * 0.112 + point.z * 0.083 - time * lerpf(1.25, 1.69, weather))
-	var short_wave := sin(-point.x * 0.34 + point.z * 0.245 + time * 1.66)
-	var amplitude := lerpf(0.10, 1.22 + weather * 1.05 + (0.92 if title_open else 0.0), exposure)
-	var shape := long_wave + (long_wave * long_wave - 0.5) * 0.38 * exposure
-	var cross_wave := sin(point.x * 0.071 - point.z * 0.183 - time * 1.12)
-	return shape * amplitude + cross_wave * exposure * (0.29 + weather * 0.31) + short_wave * lerpf(0.07, 0.24 + weather * 0.17, exposure)
+	return OCEAN.height(Vector2(point.x, point.z), time, current_weather(), exposure, float(title_open))
 
 func current_weather() -> float:
 	return lerpf(0.37,0.98,smoothstep(0.3,20.0,title_elapsed)) if title_open else float(state.weather)
@@ -544,20 +543,37 @@ func hull_thrust_factor(forward_direction: Vector3) -> float:
 	return clampf(1.0 - weather*(0.18 + exposure*0.19) - minf(climb*0.43,0.47), 0.32, 1.0)
 
 func float_hull(delta: float, direction: Vector3) -> void:
-	var side := Vector3(-direction.z,0,direction.x)
-	var fore := wave(boat.position + direction*1.85)
-	var aft := wave(boat.position - direction*1.62)
-	var port := wave(boat.position + side*0.82)
-	var starboard := wave(boat.position - side*0.82)
-	var energy := current_weather() * wave_exposure(boat.position)
-	var trim := clampf((fore-aft)*0.24+sin(time*2.8)*energy*0.072,-0.42,0.42)
-	var heel := clampf((port-starboard)*0.38+sin(time*2.0+0.7)*energy*0.14,-0.49,0.49)
-	var height := (fore+aft+port+starboard)*0.25 + 0.10
-	var response := 1.0-exp(-delta*7.0) if delta>0.0 else 1.0
+	var side := Vector3(-direction.z, 0, direction.x)
+	var bow := boat.position + direction * 1.74
+	var stern := boat.position - direction * 1.54
+	var bow_left := wave(bow - side * 0.52)
+	var bow_right := wave(bow + side * 0.52)
+	var stern_left := wave(stern - side * 0.72)
+	var stern_right := wave(stern + side * 0.72)
+	var fore := (bow_left + bow_right) * 0.5
+	var aft := (stern_left + stern_right) * 0.5
+	var port := (bow_left + stern_left) * 0.5
+	var starboard := (bow_right + stern_right) * 0.5
+	var height := (fore + aft) * 0.38 + wave(boat.position) * 0.24 + 0.10
+	var trim := clampf(atan2(fore - aft, 3.28), -0.42, 0.42)
+	var lean := clampf(hull_turn_rate * absf(speed) * 0.016, -0.15, 0.15)
+	var heel := clampf(atan2(port - starboard, 1.24) + lean, -0.48, 0.48)
+	var target := Vector3(height, heel, trim)
+	var pose := Vector3(float_body.position.y, float_body.rotation.x, float_body.rotation.z)
+	if delta > 0.0:
+		var frequency := Vector3(7.8, 8.2, 7.0)
+		var offset := pose - target
+		var drift := hull_motion + frequency * offset
+		var damping := Vector3(exp(-frequency.x * delta), exp(-frequency.y * delta), exp(-frequency.z * delta))
+		pose = target + (offset + drift * delta) * damping
+		hull_motion = (hull_motion - frequency * drift * delta) * damping
+	else:
+		pose = target
+		hull_motion = Vector3.ZERO
 	boat.rotation.y = -heading
-	float_body.position.y = lerpf(float_body.position.y,height,response)
-	float_body.rotation.z = lerpf(float_body.rotation.z,trim,response)
-	float_body.rotation.x = lerpf(float_body.rotation.x,heel,response)
+	float_body.position.y = pose.x
+	float_body.rotation.x = pose.y
+	float_body.rotation.z = pose.z
 	update_mooring()
 
 func update_wake(direction: Vector3) -> void:
@@ -727,6 +743,7 @@ func sail(steering: Vector2, delta: float) -> void:
 	var radius := 3.15 if state.installed.has("rudder") else 4.45
 	var turn := clampf(distance * rudder / radius, -1.8 * delta, 1.8 * delta)
 	var half_turn := turn * 0.5
+	hull_turn_rate = 0.0
 	var chord := sin(half_turn) / half_turn if absf(half_turn) > 0.0001 else 1.0
 	var path := forward(heading + half_turn) * distance * chord
 	var clear := can_sail(boat.position + path)
@@ -734,6 +751,7 @@ func sail(steering: Vector2, delta: float) -> void:
 	if clear:
 		boat.position += path
 		heading = wrapf(heading + turn, -PI, PI)
+		hull_turn_rate = turn / delta if delta > 0.0 else 0.0
 	else:
 		speed = 0.0
 
@@ -770,6 +788,7 @@ func _physics_process(delta: float) -> void:
 	else:
 		chasing = false
 		speed = 0.0
+		hull_turn_rate = 0.0
 	var direction := forward(heading)
 	float_hull(delta,direction)
 	update_hull_waterline()

@@ -1,0 +1,24 @@
+extends RefCounted
+
+# X and Y are the wave vector on the chart, Z is angular speed, W is relative height.
+const WAVES := [
+	Vector4(0.112, 0.083, 1.25, 0.60),
+	Vector4(0.146, 0.024, 1.43, 0.34),
+	Vector4(0.043, -0.171, 1.16, 0.28),
+	Vector4(-0.205, 0.147, 1.60, 0.22),
+	Vector4(0.286, 0.097, 1.82, 0.15)
+]
+const OFFSETS := [0.0, 1.74, 4.25, 3.1, 5.66]
+
+static func height(point: Vector2, clock: float, weather: float, exposure: float, title: float) -> float:
+	var swell := 0.0
+	for i in WAVES.size():
+		var wave: Vector4 = WAVES[i]
+		var phase := point.dot(Vector2(wave.x, wave.y)) - clock * (1.0 + weather * 0.35) * wave.z
+		swell += sin(phase + OFFSETS[i]) * wave.w
+	var packet_phase := point.dot(Vector2(0.026, -0.018)) - clock * 0.28
+	var packet := 0.78 + 0.22 * sin(packet_phase)
+	var swell_height := lerpf(0.10, 1.65 + weather * 1.42 + title * 0.92, exposure)
+	var shaped := swell + 0.24 * exposure * (swell * swell - 0.28)
+	var ripple := sin(point.dot(Vector2(-0.34, 0.245)) + clock * 1.66)
+	return shaped * lerpf(1.0, packet, exposure) * swell_height + ripple * lerpf(0.07, 0.20 + weather * 0.15, exposure)

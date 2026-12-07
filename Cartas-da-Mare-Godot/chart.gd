@@ -2,6 +2,7 @@ extends Control
 
 const INK := Color("#553d2a")
 const RUST := Color("#9d4c37")
+const PAPER_SHADER = preload("res://art/old_paper.gdshader")
 const PARCHMENT = preload("res://art/atlas-paper.png")
 const COAST_WASH := Color("#5a959087")
 const COAST_INK := Color("#496c60")
@@ -17,6 +18,16 @@ var font := SystemFont.new()
 func _ready() -> void:
 	font.font_names = PackedStringArray(["Noto Serif","Liberation Serif","DejaVu Serif","serif"])
 	mouse_filter = Control.MOUSE_FILTER_STOP
+	var paper := ColorRect.new()
+	paper.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	paper.show_behind_parent = true
+	var finish := ShaderMaterial.new()
+	finish.shader = PAPER_SHADER
+	finish.set_shader_parameter("chart", true)
+	finish.set_shader_parameter("grain", PARCHMENT)
+	paper.material = finish
+	add_child(paper)
+	paper.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	resized.connect(queue_redraw)
 
 func coordinates(point: Vector3) -> Vector2:
@@ -206,25 +217,20 @@ func _draw() -> void:
 	occupied.clear()
 	var compass_origin := Vector2(size.x-73,size.y*.37)
 	occupied.append(Rect2(compass_origin-Vector2(55,55),Vector2(110,110)))
-	draw_texture_rect(PARCHMENT,Rect2(Vector2.ZERO,size),false)
 	chart_grid()
 	engrave_ship(project(Vector2(.21,.57)),.83,true)
 	engrave_ship(project(Vector2(.74,.76)),.76,false)
 	engrave_whale(project(Vector2(.24,.89)))
-	corner_line(Vector2(8,8),Vector2.ONE)
-	corner_line(Vector2(size.x-8,8),Vector2(-1,1))
-	corner_line(Vector2(8,size.y-8),Vector2(1,-1))
-	corner_line(size-Vector2(8,8),Vector2(-1,-1))
+	corner_line(Vector2(21,19),Vector2.ONE)
+	corner_line(Vector2(size.x-21,19),Vector2(-1,1))
+	corner_line(Vector2(21,size.y-19),Vector2(1,-1))
+	corner_line(size-Vector2(21,19),Vector2(-1,-1))
 	var specks := RandomNumberGenerator.new()
 	specks.seed = 88623
 	for i in 170:
 		var p := Vector2(specks.randf()*size.x,specks.randf()*size.y)
 		draw_circle(p,specks.randf_range(0.45,2.2),Color("#75492113"))
-	for i in 5:
-		var delta := Vector2(7+i*2,7+i*2)
-		draw_rect(Rect2(delta,size-delta*2),Color("#8d65340c"),false,3.0)
-	draw_rect(Rect2(Vector2(7,7),size-Vector2(14,14)),Color("#7a53389b"),false,1.3)
-	draw_rect(Rect2(Vector2(12,12),size-Vector2(24,24)),Color("#7a53384f"),false,1.0)
+	draw_rect(Rect2(Vector2(20,18), size - Vector2(40,36)), Color("#7a53384f"), false, 1.0)
 	for y in range(50, int(size.y)-34, 53):
 		for x in range(61,int(size.x)-38,74):
 			var i := x+y

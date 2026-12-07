@@ -23,6 +23,8 @@ uniform sampler2D water_grain : repeat_enable, filter_linear_mipmap;
 uniform bool high_detail = true;
 uniform vec4 beacon_mirror;
 uniform float beacon_strength;
+uniform vec4 swell_components[5];
+uniform float swell_offsets[5];
 uniform vec3 hull_origin;
 uniform vec3 hull_forward = vec3(1.0, 0.0, 0.0);
 uniform vec3 hull_side = vec3(0.0, 0.0, 1.0);
@@ -43,23 +45,28 @@ void vertex() {
 	}
 	exposure = smoothstep(13.0, 76.0, sqrt(distance_sq));
 	exposure = pow(exposure, mix(1.0, 0.56, title_sea));
-	vec2 long_dir = vec2(0.112, 0.083);
-	vec2 cross_dir = vec2(0.071, -0.183);
-	vec2 short_dir = vec2(-0.34, 0.245);
-	float long_phase = dot(sea_position, long_dir) - clock * mix(1.25, 1.69, weather);
-	float cross_phase = dot(sea_position, cross_dir) - clock * 1.12;
-	float short_phase = dot(sea_position, short_dir) + clock * 1.66;
-	float amplitude = mix(0.10, 1.22 + weather * 1.05 + title_sea * 0.92, exposure);
-	float cross_amplitude = exposure * (0.29 + weather * 0.31);
-	float short_amplitude = mix(0.07, 0.24 + weather * 0.17, exposure);
-	float swell_long = sin(long_phase);
-	float shape = swell_long + (swell_long * swell_long - 0.5) * 0.38 * exposure;
-	crest = swell_long * 0.76 + sin(cross_phase) * 0.24;
-	swell = shape * amplitude + sin(cross_phase) * cross_amplitude + sin(short_phase) * short_amplitude;
+	float crossed_swell = 0.0;
+	vec2 swell_slope = vec2(0.0);
+	for (int i = 0; i < 5; i++) {
+		vec4 component = swell_components[i];
+		float phase = dot(sea_position, component.xy) - clock * (1.0 + weather * 0.35) * component.z + swell_offsets[i];
+		crossed_swell += sin(phase) * component.w;
+		swell_slope += cos(phase) * component.xy * component.w;
+	}
+	vec2 packet_direction = vec2(0.026, -0.018);
+	float packet_phase = dot(sea_position, packet_direction) - clock * 0.28;
+	float packet = mix(1.0, 0.78 + 0.22 * sin(packet_phase), exposure);
+	vec2 packet_slope = 0.22 * exposure * cos(packet_phase) * packet_direction;
+	float swell_height = mix(0.10, 1.65 + weather * 1.42 + title_sea * 0.92, exposure);
+	float shaped = crossed_swell + 0.24 * exposure * (crossed_swell * crossed_swell - 0.28);
+	vec2 ripple_direction = vec2(-0.34, 0.245);
+	float ripple_phase = dot(sea_position, ripple_direction) + clock * 1.66;
+	float ripple_height = mix(0.07, 0.20 + weather * 0.15, exposure);
+	crest = crossed_swell;
+	swell = shaped * packet * swell_height + sin(ripple_phase) * ripple_height;
 	float fade = 1.0 - smoothstep(44.0, 122.0, length(VERTEX.xz));
-	slope = (cos(long_phase) * (1.0 + swell_long * 0.76 * exposure) * amplitude * long_dir
-	      + cos(cross_phase) * cross_amplitude * cross_dir
-	      + cos(short_phase) * short_amplitude * short_dir) * fade;
+	slope = ((swell_slope * (1.0 + 0.48 * exposure * crossed_swell) * packet + shaped * packet_slope) * swell_height
+		+ cos(ripple_phase) * ripple_direction * ripple_height) * fade;
 	VERTEX.y += swell * fade;
 	water_world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 }

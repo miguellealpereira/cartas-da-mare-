@@ -6,6 +6,9 @@ const CREAM = Color("#f8e4bd")
 const PAPER = Color("#ecdfbf")
 const BROWN = Color("#44352a")
 const CHART = preload("res://chart.gd")
+const PAPER_SHADER = preload("res://art/old_paper.gdshader")
+const TURN_SHADER = preload("res://art/page_turn.gdshader")
+const ATLAS_GRAIN = preload("res://art/atlas-paper.png")
 const MENU = ["Missões", "Fauna", "Rotas", "Porão"]
 
 var game: Node3D
@@ -25,6 +28,12 @@ var harbor_location: Label
 var harbor_scroll: ScrollContainer
 var book_scroll: ScrollContainer
 var book_header: HBoxContainer
+var book_inset: MarginContainer
+var book_index: VBoxContainer
+var book_paper: ColorRect
+var turning_sheet: ColorRect
+var turn_material: ShaderMaterial
+var page_tween: Tween
 var scroll_finger := -1
 var scroll_grab := 0.0
 var active_scroll: ScrollContainer
@@ -100,21 +109,46 @@ func _ready() -> void:
 	card = PanelContainer.new()
 	book_backdrop.add_child(card)
 	place(card, 0.18, 0.07, 0.82, 0.93, 0, 0, 0, 0)
+	book_paper = ColorRect.new()
+	book_paper.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var paper_material := ShaderMaterial.new()
+	paper_material.shader = PAPER_SHADER
+	paper_material.set_shader_parameter("grain", ATLAS_GRAIN)
+	book_paper.material = paper_material
+	card.add_child(book_paper)
+	book_inset = MarginContainer.new()
+	card.add_child(book_inset)
 	var book_stack := VBoxContainer.new()
 	book_stack.add_theme_constant_override("separation", 11)
-	card.add_child(book_stack)
+	book_inset.add_child(book_stack)
 	book_header = HBoxContainer.new()
 	book_stack.add_child(book_header)
+	var leaves := HBoxContainer.new()
+	leaves.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	leaves.add_theme_constant_override("separation", 26)
+	book_stack.add_child(leaves)
+	book_index = VBoxContainer.new()
+	book_index.custom_minimum_size.x = 158
+	book_index.add_theme_constant_override("separation", 12)
+	leaves.add_child(book_index)
 	book_scroll = ScrollContainer.new()
 	var scroll := book_scroll
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	book_stack.add_child(scroll)
+	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	leaves.add_child(scroll)
 	style_scrollbar(scroll)
 	content = VBoxContainer.new()
 	content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	content.add_theme_constant_override("separation", 9)
 	scroll.add_child(content)
+	turning_sheet = ColorRect.new()
+	turn_material = ShaderMaterial.new()
+	turn_material.shader = TURN_SHADER
+	turning_sheet.material = turn_material
+	turning_sheet.mouse_filter = Control.MOUSE_FILTER_STOP
+	card.add_child(turning_sheet)
+	turning_sheet.hide()
 	book_backdrop.hide()
 
 	harbor_overlay = Control.new()
@@ -304,6 +338,10 @@ func modal_open() -> bool:
 	return book_backdrop.visible or harbor_overlay.visible
 
 func close_modal() -> void:
+	if page_tween != null:
+		page_tween.kill()
+		page_tween = null
+	turning_sheet.hide()
 	scroll_finger = -1
 	active_scroll = null
 	book_backdrop.hide()
@@ -325,25 +363,32 @@ func stop_controls() -> void:
 	orbit_touch = -1
 	looking = false
 
-func open_panel(kicker: String, title: String, wide: bool = false) -> void:
+func open_panel(kicker: String, title: String, wide: bool = false, journal: bool = false) -> void:
 	if harbor_overlay.visible:
 		close_modal()
 	stop_controls()
-	if wide:
+	book_paper.visible = journal
+	book_index.visible = journal
+	for edge in ["left", "top", "right", "bottom"]:
+		book_inset.add_theme_constant_override("margin_" + edge, 14 if journal else 0)
+	if journal:
+		place(card, 0.105, 0.045, 0.895, 0.955, 0, 0, 0, 0)
+	elif wide:
 		place(card,0.045,0.055,0.955,0.945,0,0,0,0)
 	else:
 		place(card,0.18,0.07,0.82,0.93,0,0,0,0)
 	clear_children(content)
-	card.add_theme_stylebox_override("panel", style(PAPER, 12, 22, Color("#a47c55")))
+	var backing := Color("#513627") if journal else (Color("#442f26") if wide else PAPER)
+	card.add_theme_stylebox_override("panel", style(backing, 12, 22, Color("#9c7149")))
 	book_backdrop.show()
 	var header := book_header
 	clear_children(header)
 	var texts := VBoxContainer.new()
 	texts.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(texts)
-	texts.add_child(label(kicker, 13, Color("#7b5539")))
-	var heading := label(title,29,BROWN)
-	if wide:
+	texts.add_child(label(kicker, 13, CREAM if wide else Color("#7b5539")))
+	var heading := label(title, 29, CREAM if wide else BROWN)
+	if wide or journal:
 		var folio := SystemFont.new()
 		folio.font_names = PackedStringArray(["Noto Serif","Liberation Serif","DejaVu Serif","serif"])
 		heading.add_theme_font_override("font",folio)
@@ -424,15 +469,17 @@ func open_chart() -> void:
 	chart.game = game
 	chart.custom_minimum_size.y = 342
 	content.add_child(chart)
-	paragraph(content,"Toque em uma ilha para marcar o rumo. As estrelas azuis indicam avistamentos.")
+	paragraph(content,"Toque em uma ilha para marcar o rumo. As estrelas azuis indicam avistamentos.", CREAM)
 
 func open_journal() -> void:
-	open_panel("CADERNO DE NAVEGAÇÃO","Diário de bordo")
-	var tabs := HBoxContainer.new()
-	content.add_child(tabs)
+	open_panel("CADERNO DE NAVEGAÇÃO", "Diário de bordo", false, true)
+	clear_children(book_index)
 	for i in MENU.size():
-		var tab: Button = action(tabs,MENU[i],change_page.bind(i))
+		var tab := action(book_index, MENU[i], change_page.bind(i))
+		tab.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		tab.disabled = i == page
+	var folio := label("%02d  /  %02d" % [page + 1, MENU.size()], 16, BROWN)
+	book_index.add_child(folio)
 	match page:
 		0:
 			section("Cartas da Maré · %d/4" % game.state.chapter, "O Farol do Vidro voltou a acender." if game.state.chapter >= 4 else "Próxima entrega em " + game.ports[game.state.chapter].name + ".")
@@ -507,12 +554,32 @@ func section(title: String, body: String) -> void:
 	paragraph(content,body)
 
 func change_page(index: int) -> void:
-	page = index
-	open_journal()
+	if index == page or page_tween != null:
+		return
+	turn_page(index - page, func(): page = index)
 
 func change_species(direction: int) -> void:
-	species += direction
-	open_journal()
+	if page_tween != null:
+		return
+	turn_page(direction, func(): species += direction)
+
+func turn_page(direction: int, change: Callable) -> void:
+	scroll_finger = -1
+	active_scroll = null
+	turn_material.set_shader_parameter("backward", direction < 0)
+	turn_material.set_shader_parameter("amount", 0.0)
+	turning_sheet.show()
+	page_tween = create_tween()
+	page_tween.tween_property(turn_material, "shader_parameter/amount", 0.5, 0.19).set_trans(Tween.TRANS_SINE)
+	page_tween.tween_callback(func():
+		change.call()
+		open_journal()
+	)
+	page_tween.tween_property(turn_material, "shader_parameter/amount", 1.0, 0.22).set_trans(Tween.TRANS_SINE)
+	page_tween.tween_callback(func():
+		turning_sheet.hide()
+		page_tween = null
+	)
 
 func stage_conversation(index: int, name: String, role: String, resident: String = "") -> void:
 	stop_controls()
@@ -701,6 +768,9 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 	if modal_open():
+		if page_tween != null:
+			get_viewport().set_input_as_handled()
+			return
 		if drag_scrollbar(event):
 			get_viewport().set_input_as_handled()
 		return
