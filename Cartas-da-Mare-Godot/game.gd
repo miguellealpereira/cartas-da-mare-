@@ -472,15 +472,13 @@ func build_port(port: Dictionary, index: int) -> void:
 		harbor_collision.add_rock(island.position + rock_position, 1.67)
 	if port.kind == "skull":
 		SKULL_ISLAND.build(self, island)
-		for reef in 19:
-			var angle := reef * TAU / 19.0
-			if absf(angle - PI * 0.5) < 0.31:
-				continue
-			var point := Vector3(cos(angle) * 24.0, -0.65, sin(angle) * 22.0 - 8.0)
-			var spread := 2.9 + sin(reef * 2.3) * 0.53
-			MODELS.place(BOULDER_MODEL, island, point,
-				Vector3(spread / 0.73, 5.6 + cos(reef * 1.24) * 2.0, spread / 0.76), angle)
-			harbor_collision.add_rock(island.position + point, spread * 0.91)
+		var heading_random := RandomNumberGenerator.new()
+		heading_random.seed = 125591
+		for reef in SKULL_ISLAND.reefs():
+			var point := Vector3(reef.x, -0.52, reef.y)
+			var shape := Vector3(reef.z / 0.73, reef.w, reef.z * heading_random.randf_range(0.77, 1.0) / 0.76)
+			MODELS.place(BOULDER_MODEL, island, point, shape, heading_random.randf_range(-PI, PI))
+			harbor_collision.add_rock(island.position + point, reef.z)
 	for i in (0 if port.kind == "skull" else 5):
 		var x := sin((i + index) * 1.71) * (8.4 - i * 0.22)
 		var z := -10.6 - cos(i * 0.81 + index) * 4.8
@@ -526,8 +524,8 @@ func build_port(port: Dictionary, index: int) -> void:
 		block(island, lantern_position - Vector3.UP * 0.29, Vector3(0.19, 0.58, 0.19), "#684d38")
 		add_harbor_lamp(island, lantern_position, 8.0, 1.4)
 	if port.kind == "skull":
-		for side in [-1.0, 1.0]:
-			var mark := Vector3(side * 6.8, 2.34, 13.1)
+		for buoy in SKULL_ISLAND.CHANNEL_LIGHTS:
+			var mark := Vector3(buoy.x, 2.34, buoy.y)
 			block(island, mark - Vector3.UP * 1.35, Vector3(0.42, 2.7, 0.42), "#655547")
 			harbor_collision.add_rock(island.position + mark, 0.33)
 			add_harbor_lamp(island, mark, 11.0, 2.0)
@@ -1273,6 +1271,19 @@ func restore() -> void:
 	var stored: Array = saved.boat
 	if stored.size() == 2 and LIMITS.has_point(Vector2(stored[0], stored[1])):
 		boat.position = Vector3(stored[0], 0, stored[1])
+		if boat.position.distance_to(skull_position) < 60.0:
+			var point := Vector2(boat.position.x, boat.position.z)
+			if harbor_collision.blocks(point, point, false):
+				var nearest := Vector3.INF
+				var closest_sq := INF
+				for step in SKULL_ISLAND.CHANNEL:
+					var candidate := skull_position + Vector3(step.x, 0.0, step.y)
+					var distance_sq := candidate.distance_squared_to(boat.position)
+					if distance_sq < closest_sq and can_sail(candidate, false):
+						nearest = candidate
+						closest_sq = distance_sq
+				if nearest.is_finite():
+					boat.position = nearest
 	heading = saved.heading
 	camera_heading = heading
 
