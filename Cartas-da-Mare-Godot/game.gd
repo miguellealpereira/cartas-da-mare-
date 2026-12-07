@@ -80,6 +80,7 @@ var last_front := -1.0
 var sea_rain: MultiMeshInstance3D
 var trail_history: Array[Vector4] = []
 var wake_uniform := PackedVector4Array()
+var swimmer_waves := PackedVector4Array([Vector4.ZERO, Vector4.ZERO])
 var wake_sample_at := 0.0
 var coast_positions := PackedVector2Array()
 var weather_random := RandomNumberGenerator.new()
@@ -477,6 +478,7 @@ func build_sea() -> void:
 	sea_material.set_shader_parameter("foam_noise", preload("res://clouds.png"))
 	wake_uniform.resize(WAKE_POINTS)
 	sea_material.set_shader_parameter("coast_centers", coast_positions)
+	sea_material.set_shader_parameter("coast_shapes", PackedVector4Array(LANDSCAPE.SHAPES))
 	sea_material.set_shader_parameter("hull_size", BOAT_SCALE)
 	sea_material.set_shader_parameter("island_size", ISLAND_SCALE)
 	sea_material.set_shader_parameter("swell_components", PackedVector4Array(OCEAN.WAVES))
@@ -679,18 +681,39 @@ func update_lighthouse(night: float, weather: float) -> void:
 	title_beam.rotation.y = heading_
 	beam.look_at(beam.global_position + Vector3(cos(heading_), -0.048, -sin(heading_)))
 
-func wave_exposure(point: Vector3) -> float:
+func nearest_coast(point: Vector2) -> int:
+	var closest := 0
 	var distance_sq := INF
+	for i in coast_positions.size():
+		var candidate := point.distance_squared_to(coast_positions[i])
+		if candidate < distance_sq:
+			distance_sq = candidate
+			closest = i
+	return closest
+
+func wave_exposure(point: Vector3) -> float:
 	var location := Vector2(point.x, point.z)
-	for coast in coast_positions:
-		distance_sq = minf(distance_sq, location.distance_squared_to(coast))
-	return smoothstep(13.0 * ISLAND_SCALE, 76.0, sqrt(distance_sq))
+	return smoothstep(13.0 * ISLAND_SCALE, 76.0, location.distance_to(coast_positions[nearest_coast(location)]))
 
 func wave(point: Vector3) -> float:
-	var exposure := wave_exposure(point)
+	var location := Vector2(point.x, point.z)
+	var coast := nearest_coast(location)
+	var delta := location - coast_positions[coast]
+	var distance := delta.length()
+	var exposure := smoothstep(13.0 * ISLAND_SCALE, 76.0, distance)
 	if title_open:
 		exposure = pow(exposure, 0.56)
-	var surface := OCEAN.height(Vector2(point.x, point.z), time, current_weather(), exposure, float(title_open))
+	var weather := current_weather()
+	var surface := OCEAN.height(location, time, weather, exposure, float(title_open))
+	if distance >= 1.0 and distance * distance < 2200.0 and distance <= 38.0 * ISLAND_SCALE:
+		var extent := Vector2(13.25, 8.25) * ISLAND_SCALE
+		var angle := (delta / extent).angle()
+		var bearing := Vector2.from_angle(angle)
+		var from_break := distance - (LANDSCAPE.outline(coast, angle) * extent).length() - 2.7
+		var u := from_break / 6.8
+		var falloff := maxf(0.0, 1.0 - u * u)
+		var phase := from_break + time * 2.3 + bearing.dot(Vector2(1.9, -2.6))
+		surface += lerpf(0.15, 0.44, weather) * falloff * falloff * sin(phase)
 	var strength := bow_wave_strength()
 	if strength > 0.0:
 		var offset := (point - boat.position) / BOAT_SCALE
@@ -1081,6 +1104,9 @@ func _physics_process(delta: float) -> void:
 	sea_material.set_shader_parameter("shore", nearest_shore)
 	if not title_open:
 		update_wildlife(delta, paused)
+	else:
+		swimmer_waves.fill(Vector4.ZERO)
+		sea_material.set_shader_parameter("swimmer_waves", swimmer_waves)
 	update_dispatch_marker()
 	clock_timer += delta
 	if clock_timer > 0.09:
@@ -1279,6 +1305,7 @@ func guide_pending(key: String) -> bool:
 	return feature_available(key) and not state.guide_seen.has(key)
 
 func update_wildlife(delta: float, paused: bool) -> void:
+	swimmer_waves.fill(Vector4.ZERO)
 	for creature in data.wildlife:
 		var animal: Node3D = animal_nodes[creature.id]
 		var start: float = creature.window[0]
@@ -1295,7 +1322,13 @@ func update_wildlife(delta: float, paused: bool) -> void:
 			radius = 13.0
 		animal.position = at(creature) + forward(time * pace) * radius
 		animal.rotation.y = -time * pace - PI / 2.0
-		MARINE_MODELS.pose(animal, creature.id, time, wave(animal.position), delta)
+		var surface := wave(animal.position)
+		MARINE_MODELS.pose(animal, creature.id, time, surface, delta)
+		if creature.id in ["whale", "manta"]:
+			var slot := 0 if creature.id == "whale" else 1
+			var strength := smoothstep(-0.85, 0.36, animal.position.y - surface)
+			swimmer_waves[slot] = Vector4(animal.position.x, animal.position.z,
+				time * pace + PI / 2.0, strength)
 		if paused or sea_dist(creature) > 49 or camera.is_position_behind(animal.position) or not camera.is_position_in_frustum(animal.position):
 			wildlife_dwell[creature.id] = 0
 			continue
@@ -1309,6 +1342,8 @@ func update_wildlife(delta: float, paused: bool) -> void:
 				state.target = "mail"
 			hud.notice("Avistamento registrado · " + creature.name)
 			save_game()
+
+	sea_material.set_shader_parameter("swimmer_waves", swimmer_waves)
 
 func waypoint() -> Dictionary:
 	var target: String = state.target

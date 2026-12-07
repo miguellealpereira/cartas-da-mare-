@@ -52,6 +52,8 @@ var title_menu: VBoxContainer
 var play_button: Button
 var film_content: VBoxContainer
 var clock_label: Label
+var clock_dial: TextureRect
+var clock_hours := 0.0
 var route_label: Label
 var notice_label: Label
 var dock_button: Button
@@ -90,10 +92,17 @@ func _ready() -> void:
 	shaded_label(route_label)
 	navigation.add_child(route_label)
 	place(route_label,0.50,0,0.50,0,-233,20,233,48)
+	clock_dial = TextureRect.new()
+	clock_dial.texture = preload("res://art/icon-clock.svg")
+	clock_dial.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	clock_dial.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	navigation.add_child(clock_dial)
+	place(clock_dial, 0, 0, 0, 0, 19, 14, 53, 48)
+	clock_dial.draw.connect(draw_clock_hands)
 	clock_label = label("",16,CREAM)
 	shaded_label(clock_label)
 	navigation.add_child(clock_label)
-	place(clock_label,0,0,0,0,22,20,210,79)
+	place(clock_label,0,0,0,0,60,19,232,79)
 
 	wheel = Panel.new()
 	wheel.add_theme_stylebox_override("panel", style(Color("#234143e8"), 90, 0, GOLD))
@@ -336,7 +345,9 @@ func refresh() -> void:
 		suffix = "%s  %s · %d m" % [pointers[index], goal.name, roundi(target.length())]
 	route_label.text = suffix
 	view_button.tooltip_text = "Vista próxima" if game.state.panorama else "Câmera panorâmica"
-	var hour := floori(game.state.clock)
+	clock_hours = game.state.clock
+	clock_dial.queue_redraw()
+	var hour := floori(clock_hours)
 	var phase := "Noite" if hour < 6 or hour >= 20 else ("Entardecer" if hour >= 17 else "Dia")
 	clock_label.text = "%s  %02d:%02d" % [phase, hour, floori(fmod(game.state.clock,1.0)*4)*15]
 	if game.state.weather > 0.32:
@@ -346,6 +357,14 @@ func refresh() -> void:
 	var action_data: Dictionary = game.nearby()
 	dock_button.disabled = action_data.is_empty()
 	dock_button.text = action_data.get("label", "Aproxime-se")
+
+func draw_clock_hands() -> void:
+	var center := clock_dial.size * 0.5
+	var short_hand := Vector2.UP.rotated(TAU * clock_hours / 12.0)
+	var long_hand := Vector2.UP.rotated(TAU * fposmod(clock_hours, 1.0))
+	clock_dial.draw_line(center, center + short_hand * 5.5, GOLD, 2.1, true)
+	clock_dial.draw_line(center, center + long_hand * 8.0, CREAM, 1.45, true)
+	clock_dial.draw_circle(center, 1.55, CREAM, true, -1.0, true)
 
 func notice(text: String) -> void:
 	notice_label.text = text

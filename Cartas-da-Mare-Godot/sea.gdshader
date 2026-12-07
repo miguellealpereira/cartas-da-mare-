@@ -20,6 +20,8 @@ uniform vec2 boat_position;
 uniform vec2 heading = vec2(1.0, 0.0);
 uniform vec2 shore = vec2(3000.0);
 uniform vec2 coast_centers[12];
+uniform vec4 coast_shapes[12];
+uniform vec4 swimmer_waves[2];
 uniform int wake_count;
 uniform float speed_foam;
 uniform float bow_wave_strength;
@@ -46,12 +48,102 @@ varying vec2 slope;
 varying float exposure;
 varying float crest;
 
+// Profile carries height and the derivative in its direction of travel.
+vec2 wavelet(float distance, float phase, float width, float amplitude) {
+	float u = distance / width;
+	float falloff = max(0.0, 1.0 - u * u);
+	return amplitude * vec2(falloff * falloff * sin(phase),
+		falloff * (falloff * cos(phase) - 4.0 * u / width * sin(phase)));
+}
+
+vec3 coastal_wave(vec2 delta, int island) {
+	float radius = length(delta);
+	if (radius < 1.0 || radius > 38.0 * island_size) {
+		return vec3(0.0);
+	}
+	vec2 extent = vec2(13.25, 8.25) * island_size;
+	vec2 bearing = normalize(delta / extent);
+	float angle = atan(bearing.y, bearing.x);
+	vec4 shape = coast_shapes[island];
+	float sides = smoothstep(0.20, 0.92, abs(bearing.x));
+	float erosion = 1.0 + shape.w * sides * cos(angle * 3.0 + float(island) * 1.62)
+		+ 0.026 * sin(angle * 11.0 + float(island));
+	vec2 scale = vec2(mix(1.0, bearing.x < 0.0 ? shape.x : shape.y, sides),
+		mix(1.0, shape.z, max(-bearing.y, 0.0)));
+	float distance = radius - length(bearing * extent * scale) * erosion;
+	float from_break = distance - 2.7;
+	float phase = from_break + clock * 2.3 + dot(bearing, vec2(1.9, -2.6));
+	vec2 surge = wavelet(from_break, phase, 6.8, mix(0.15, 0.44, weather));
+	return vec3(surge.x, delta / radius * surge.y);
+}
+
+vec3 stern_wave(vec2 point) {
+	if (wake_count < 2 || any(lessThan(point, wake_bounds.xy)) || any(greaterThan(point, wake_bounds.zw))) {
+		return vec3(0.0);
+	}
+	vec4 trail = vec4(0.0);
+	vec2 lateral = vec2(0.0);
+	float best = 36.0;
+	for (int i = 0; i < 9; i++) {
+		if (i + 1 >= wake_count) { break; }
+		vec4 a = wake_trail[i];
+		vec4 b = wake_trail[i + 1];
+		vec2 span = b.xy - a.xy;
+		float span_sq = dot(span, span);
+		if (span_sq < 0.005 || span_sq > 100.0) { continue; }
+		float t = clamp(dot(point - a.xy, span) / span_sq, 0.0, 1.0);
+		vec2 offset = point - mix(a.xy, b.xy, t);
+		float distance_sq = dot(offset, offset);
+		if (distance_sq < best) {
+			best = distance_sq;
+			lateral = offset;
+			trail = mix(a, b, t);
+		}
+	}
+	float age = max(0.0, clock - trail.z);
+	float fade = smoothstep(0.08, 0.34, age) * (1.0 - smoothstep(1.04, 1.9, age));
+	float distance = sqrt(best);
+	float ridge = distance - (0.52 + 2.3 * age);
+	vec2 wash = wavelet(ridge, ridge + 1.57, 1.28 + age * 0.48, trail.w * fade * 0.72);
+	float trough = trail.w * fade * 0.34 * (1.0 - smoothstep(0.0, 1.35, distance));
+	float slope_trough = trail.w * fade * 0.34 * 6.0 * clamp(distance / 1.35, 0.0, 1.0)
+		* (1.0 - clamp(distance / 1.35, 0.0, 1.0)) / 1.35;
+	return vec3(wash.x - trough, lateral / max(distance, 0.001) * (wash.y + slope_trough));
+}
+
+vec3 wildlife_wave(vec2 point) {
+	vec3 displacement = vec3(0.0);
+	for (int i = 0; i < 2; i++) {
+		vec4 animal = swimmer_waves[i];
+		vec2 offset = point - animal.xy;
+		if (animal.w <= 0.0 || dot(offset, offset) > 144.0) { continue; }
+		vec2 direction = vec2(cos(animal.z), sin(animal.z));
+		vec2 side = vec2(-direction.y, direction.x);
+		float length_scale = i == 0 ? 5.2 : 2.7;
+		float width_scale = i == 0 ? 2.5 : 1.5;
+		float along = dot(offset, direction) / length_scale + 0.63;
+		float across = dot(offset, side) / width_scale;
+		float range_ = length(vec2(along, across));
+		float ring = range_ - (0.78 + 0.16 * sin(clock * 1.7));
+		float phase = ring + (clock * 3.2) + float(i) * 1.3;
+		vec2 ripple = wavelet(ring, phase, 0.62, animal.w * (i == 0 ? 0.30 : 0.12));
+		vec2 gradient = (along * direction / length_scale + across * side / width_scale) / max(range_, 0.001);
+		displacement += vec3(ripple.x, ripple.y * gradient);
+	}
+	return displacement;
+}
+
 void vertex() {
 	sea_position = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xz;
 	float distance_sq = 5776.0;
+	int nearest = 0;
 	for (int i = 0; i < 12; i++) {
 		vec2 coast = sea_position - coast_centers[i];
-		distance_sq = min(distance_sq, dot(coast, coast));
+		float candidate = dot(coast, coast);
+		if (candidate < distance_sq) {
+			distance_sq = candidate;
+			nearest = i;
+		}
 	}
 	exposure = smoothstep(13.0 * island_size, 76.0, sqrt(distance_sq));
 	exposure = pow(exposure, mix(1.0, 0.56, title_sea));
@@ -98,7 +190,12 @@ void vertex() {
 		slope -= (4.0 * bow_wave_strength * crest_body / hull_size)
 			* (arch * arch_slope + width * width_slope);
 	}
-	VERTEX.y += displacement;
+	vec3 interactions = stern_wave(sea_position) + wildlife_wave(sea_position);
+	if (distance_sq < 2200.0) {
+		interactions += coastal_wave(sea_position - coast_centers[nearest], nearest);
+	}
+	slope += interactions.yz;
+	VERTEX.y += displacement + interactions.x;
 	water_world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 }
 

@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24">
+  <!-- Dial adapted from Lucide clock (Feather). See LICENSE-clock.txt. -->
+  <circle cx="12" cy="12" r="10" fill="#1c3032" stroke="#d5af71" stroke-width="1.2"/>
+  <path d="M12 3.8v1.5m0 13.4v1.5M3.8 12h1.5m13.4 0h1.5" fill="none" stroke="#d5af71" stroke-width=".85" stroke-linecap="round"/>
+</svg>
