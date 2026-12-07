@@ -172,7 +172,10 @@ void fragment() {
 			grain = mix(grain,cross_current.b,0.36);
 		}
 	}
-	float foam = wake_at(p);
+	// Broad submerged air and freshly broken surface foam have different lifetimes.
+	float wake = wake_at(p);
+	float aeration = wake * 0.56;
+	float foam = wake * 0.67;
 	float hull_shadow = 0.0;
 	vec2 from_boat = p - boat_position;
 	if (dot(from_boat, from_boat) < 11.0) {
@@ -180,24 +183,25 @@ void fragment() {
 		float across = dot(from_boat, vec2(-heading.y, heading.x));
 		float hull_distance = length(vec2(along * 0.63, across));
 		hull_shadow = 1.0-smoothstep(0.59,1.52,hull_distance);
-		foam += (1.0 - smoothstep(0.05, 0.39, abs(hull_distance - 1.04)))
-		      * max(0.3 * speed_foam, smoothstep(0.0, 0.48, swell) * 0.45)
-		      * smoothstep(-1.2, 0.65, along);
+		float bow_energy = max(0.46 * speed_foam, smoothstep(0.0, 0.48, swell) * 0.50)
+			* smoothstep(-1.2, 0.65, along);
+		foam += (1.0 - smoothstep(0.04, 0.28, abs(hull_distance - 1.04))) * bow_energy;
+		aeration += (1.0 - smoothstep(0.15, 0.53, abs(hull_distance - 1.08))) * bow_energy * 0.70;
 	}
 	float radius = length((p - shore) / (vec2(13.0, 7.6) * island_size));
 	if (radius < 1.64) {
 		float band = smoothstep(0.7, 0.98, radius) * (1.0 - smoothstep(1.14, 1.64, radius));
-		float beach_phase = radius * 24.0 + clock * 2.6 + p.x * 0.13 + grain*2.3;
-		float breakers = smoothstep(0.08,0.89,sin(beach_phase));
-		breakers += 0.19*smoothstep(0.65,0.96,sin(beach_phase*0.48-1.8));
-		foam += band * breakers * 0.86;
+		float beach_phase = radius * 24.0 + clock * 2.6 + p.x * 0.13 + grain * 2.3;
+		float breaking = sin(beach_phase);
+		float surge = 0.57 + 0.43 * sin(p.x * 0.18 + p.y * 0.22 - clock * 0.53);
+		foam += band * smoothstep(0.49, 0.96, breaking) * surge * 0.95;
+		// A wider band of bubbles trails seaward as each breaker collapses.
+		aeration += band * smoothstep(-0.31, 0.88, sin(beach_phase - 0.68)) * surge * 0.72;
 	}
-	float whitecap = smoothstep(0.71 - weather * 0.17, 0.92, crest) * exposure;
-	foam += whitecap * (0.29 + 0.38 * weather + 0.39 * title_sea);
-	if (foam > 0.02) {
-		float breakup = textureLod(foam_noise, p * 0.41 + vec2(clock * 0.052, -clock * 0.031), 0.0).r;
-		foam *= mix(0.19, 1.0, smoothstep(0.31, 0.67, breakup));
-	}
+	float whitecap = smoothstep(0.71 - weather * 0.17, 0.94, crest) * exposure;
+	float cap_energy = 0.28 + 0.42 * weather + 0.38 * title_sea;
+	foam += whitecap * cap_energy;
+	aeration += smoothstep(0.52 - weather * 0.12, 0.88, crest) * exposure * cap_energy * 0.46;
 	vec3 shallows = vec3(0.031, 0.452, 0.389);
 	vec3 deep = vec3(0.021, 0.185, 0.28);
 	float shelf = 1.0 - smoothstep(0.04, 0.55, exposure);
@@ -215,7 +219,7 @@ void fragment() {
 		base += vec3(0.046,0.115,0.091) * shoal * shelf * close_water * (1.0-darkness)*(1.0-weather);
 	}
 	vec3 n = normalize(vec3(-surface_slope.x * 1.15, 1.0, -surface_slope.y * 1.20));
-	vec3 eye = normalize(CAMERA_POSITION_WORLD - vec3(p.x, swell, p.y));
+	vec3 eye = normalize(CAMERA_POSITION_WORLD - water_world);
 	float edge = 1.0 - clamp(dot(n, eye), 0.0, 1.0);
 	float edge_sq = edge * edge;
 	float reflectance = 0.02 + 0.98 * edge_sq * edge_sq * edge;
@@ -276,12 +280,42 @@ void fragment() {
 		vec3 under_water = mix(base * vec3(0.29, 0.52, 0.62), vec3(0.055, 0.20, 0.22), face * 0.36);
 		base = mix(base, under_water, fish * (1.0 - reflectance * 0.64) * 0.80);
 	}
-	vec3 spray = mix(vec3(0.78, 0.89, 0.83), vec3(0.29, 0.45, 0.54), darkness);
-	spray = mix(spray, vec3(0.58, 0.69, 0.72), weather * (1.0 - darkness) * 0.45);
-	spray = mix(spray, vec3(0.57,0.73,0.91), title_sea * 0.83);
-	float froth = clamp(foam,0.0,0.84)*close_water;
-	vec3 bubbles = mix(spray*vec3(0.62,0.76,0.83),spray,smoothstep(0.16,0.56,foam+grain*0.14));
-	vec3 water_color = mix(base, bubbles, froth);
+	vec3 water_color = base;
+	float froth = clamp(foam, 0.0, 1.0) * close_water;
+	float air = clamp(aeration, 0.0, 1.0) * close_water;
+	if (max(froth, air) > 0.008) {
+		// Hold the underlying turbulence in world space and offset the top layer
+		// toward the eye. Clamp the apparent depth near the horizon.
+		vec2 drift = vec2(clock * 0.038, -clock * 0.022);
+		vec2 foam_uv = p * 0.31 + drift;
+		float breakup = textureGrad(water_grain, foam_uv, dx * 0.31, dy * 0.31).b;
+		float wisps = smoothstep(0.30, 0.67, breakup + (grain - 0.5) * 0.20);
+		float opacity = froth * mix(0.23, 1.0, wisps);
+		vec3 bubbles = mix(vec3(0.21, 0.44, 0.43), vec3(0.11, 0.22, 0.29), darkness);
+		bubbles = mix(bubbles, vec3(0.26, 0.38, 0.44), weather * 0.53);
+		water_color = mix(base, bubbles, air * mix(0.11, 0.56, wisps));
+
+		vec3 foam_normal = n;
+		float bubble_height = wisps;
+		if (high_detail && micro_visibility > 0.0) {
+			vec2 offset = eye.xz * (0.018 + 0.075 * froth) / max(abs(eye.y), 0.28);
+			vec2 detail_uv = (p + offset * micro_visibility) * 1.27 + drift * 1.45;
+			vec3 texture_detail = textureGrad(water_grain, detail_uv, dx * 1.27, dy * 1.27).rgb;
+			float film = smoothstep(0.29, 0.72, texture_detail.b + (breakup - 0.5) * 0.48);
+			bubble_height = mix(wisps, film, micro_visibility * 0.74);
+			opacity *= mix(1.0, 0.62 + film * 0.38, micro_visibility);
+			vec2 bubble_slope = (texture_detail.rg - 0.5) * micro_visibility * 0.42;
+			foam_normal = normalize(n + vec3(bubble_slope.x, 0.0, bubble_slope.y));
+		}
+		float lit_side = max(0.0, dot(foam_normal, sun_direction));
+		vec3 spray = mix(vec3(0.81, 0.89, 0.83), vec3(0.29, 0.43, 0.53), darkness);
+		spray = mix(spray, vec3(0.58, 0.68, 0.72), weather * (1.0 - darkness) * 0.56);
+		spray = mix(spray, vec3(0.55, 0.69, 0.89), title_sea * 0.80);
+		float diffuse = mix(0.70, 1.05, lit_side * sun);
+		float relief = mix(0.73, 1.16, bubble_height);
+		vec3 lit_foam = spray * diffuse * relief + vec3(0.11, 0.15, 0.22) * lightning;
+		water_color = mix(water_color, lit_foam, opacity * 0.91);
+	}
 	float sea_fog = smoothstep(9.0, 76.0, depth) * night_mist * 0.69;
 	ALBEDO = mix(water_color, vec3(0.11, 0.17, 0.22), sea_fog);
 }
