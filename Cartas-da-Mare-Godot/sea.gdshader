@@ -261,6 +261,6 @@ void fragment() {
 	float froth = clamp(foam,0.0,0.84)*close_water;
 	vec3 bubbles = mix(spray*vec3(0.62,0.76,0.83),spray,smoothstep(0.16,0.56,foam+grain*0.14));
 	vec3 water_color = mix(base, bubbles, froth);
-	float sea_fog = smoothstep(13.0, 114.0, depth) * night_mist * 0.54;
+	float sea_fog = smoothstep(9.0, 76.0, depth) * night_mist * 0.69;
 	ALBEDO = mix(water_color, vec3(0.11, 0.17, 0.22), sea_fog);
 }

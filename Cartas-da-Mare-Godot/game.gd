@@ -2,6 +2,7 @@ extends Node3D
 
 const HARBOR_COLLISION = preload("res://harbor_collision.gd")
 const SKULL_ISLAND = preload("res://skull_island.gd")
+const BOAT_DECK = preload("res://boat_deck.gd")
 const NIGHT_FOG = preload("res://night_fog.gd")
 const OCEAN = preload("res://ocean_waves.gd")
 const SAVE_SYSTEM = preload("res://save_system.gd")
@@ -94,6 +95,9 @@ var surf: AudioStreamPlayer
 var music: AudioStreamPlayer
 var title_music: AudioStreamPlayer
 var title_beam: MeshInstance3D
+var beam_finish: ShaderMaterial
+var restored_beacon: Material
+var pilot_beacon: Material
 var dock_stage: Node3D
 var dock_portrait: MeshInstance3D
 var dock_art: StandardMaterial3D
@@ -277,9 +281,11 @@ func build_title_beam() -> void:
 	title_beam = MeshInstance3D.new()
 	title_beam.position = beacon.global_position
 	title_beam.mesh = geometry.commit()
-	var light_material := ShaderMaterial.new()
-	light_material.shader = BEAM_SHADER
-	title_beam.material_override = light_material
+	beam_finish = ShaderMaterial.new()
+	beam_finish.shader = BEAM_SHADER
+	title_beam.material_override = beam_finish
+	restored_beacon = material("#ffd079", 0.2, 2.0)
+	pilot_beacon = material("#ffb765", 0.2, 0.8)
 	title_beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(title_beam)
 
@@ -336,7 +342,6 @@ func enter_game() -> void:
 	if not title_open:
 		return
 	title_open = false
-	title_beam.hide()
 	sea_material.set_shader_parameter("title_sea", 0.0)
 	sky_material.set_shader_parameter("title_sky", 0.0)
 	boat.position = starting_hull_position
@@ -533,11 +538,12 @@ func build_port(port: Dictionary, index: int) -> void:
 	MODELS.place(JETTY_MODEL, island, Vector3(0, -0.03, 5.45), Vector3(1.58, 0.80, 1.18))
 	harbor_collision.add_dock(Rect2(Vector2(island.position.x, island.position.z) - Vector2(1.40, 5.10) * ISLAND_SCALE, Vector2(2.80, DOCK_TIP + 5.10) * ISLAND_SCALE))
 	if port.kind != "skull":
-		block(island, Vector3(0, 3.83, -7.0), Vector3(0.14, 0.52, 0.14), "#684d38")
+		block(island, Vector3(0, 3.69, -7.0), Vector3(0.16, 0.80, 0.16), "#684d38")
 		add_harbor_lamp(island, Vector3(0, 4.09, -7.0), 11.0, 1.2)
 	for side in [-1.0, 1.0]:
-		var lantern_position := Vector3(side * 1.40, 1.32, DOCK_TIP - 0.38)
-		block(island, lantern_position - Vector3.UP * 0.29, Vector3(0.19, 0.58, 0.19), "#684d38")
+		var lantern_position := Vector3(0.18 + side * 0.93, 1.26, 5.72)
+		block(island, lantern_position - Vector3.UP * 0.43, Vector3(0.19, 0.86, 0.19), "#684d38")
+		block(island, lantern_position - Vector3.UP * 0.034, Vector3(0.32, 0.068, 0.31), "#74513a")
 		add_harbor_lamp(island, lantern_position, 8.0, 1.4)
 	if port.kind == "skull":
 		for buoy in SKULL_ISLAND.CHANNEL_LIGHTS:
@@ -547,8 +553,8 @@ func build_port(port: Dictionary, index: int) -> void:
 			add_harbor_lamp(island, mark, 11.0, 2.0)
 
 func add_harbor_lamp(parent: Node3D, position_: Vector3, reach: float, energy: float) -> void:
-	MODELS.place(LANTERN_MODEL, parent, position_, Vector3.ONE * 1.4)
-	block(parent, position_ + Vector3.UP * 0.18, Vector3(0.06, 0.13, 0.06), "#ffc989", 1.35)
+	var lamp := MODELS.place(LANTERN_MODEL, parent, position_, Vector3.ONE * 1.4)
+	light_lantern(lamp)
 	var light := OmniLight3D.new()
 	light.position = position_ + Vector3.UP * 0.24
 	light.light_color = Color("#ffd08a")
@@ -556,6 +562,11 @@ func add_harbor_lamp(parent: Node3D, position_: Vector3, reach: float, energy: f
 	light.omni_range = reach
 	parent.add_child(light)
 	harbor_lights.append(light)
+
+func light_lantern(lamp: Node3D) -> void:
+	var flame := lamp.find_child("flame", true, false) as MeshInstance3D
+	if flame != null:
+		flame.material_override = material("#ffcb7d", 0.1, 2.2)
 
 func build_boat() -> void:
 	boat = Node3D.new()
@@ -565,22 +576,23 @@ func build_boat() -> void:
 	float_body.scale = Vector3.ONE * BOAT_SCALE
 	boat.add_child(float_body)
 	MODELS.place(FISHING_BOAT, float_body, Vector3(-0.04, -0.30, 0), Vector3(0.86, 0.78, 0.85), PI / 2.0)
-	block(float_body, Vector3(0.70, 1.73, 0.45), Vector3(0.055, 0.34, 0.055), "#614734")
-	block(float_body, Vector3(0.70, 1.90, 0.29), Vector3(0.06, 0.055, 0.36), "#614734")
+	BOAT_DECK.build(self, float_body)
+	block(float_body, Vector3(-1.37, 0.94, 0.56), Vector3(0.068, 1.28, 0.068), "#614734")
+	block(float_body, Vector3(-1.37, 1.55, 0.29), Vector3(0.068, 0.06, 0.60), "#614734")
 	lamp_pivot = Node3D.new()
-	lamp_pivot.position = Vector3(0.70, 1.89, 0.12)
+	lamp_pivot.position = Vector3(-1.37, 1.52, 0.04)
 	float_body.add_child(lamp_pivot)
-	block(lamp_pivot, Vector3(0, -0.17, 0), Vector3(0.025, 0.34, 0.025), "#554339")
-	MODELS.place(LANTERN_MODEL, lamp_pivot, Vector3(0, -0.68, 0), Vector3.ONE * 1.10)
-	block(lamp_pivot, Vector3(0, -0.49, 0), Vector3(0.055, 0.105, 0.055), "#ffce83", 1.6)
+	block(lamp_pivot, Vector3(0, -0.132, 0), Vector3(0.020, 0.264, 0.020), "#554339")
+	var lantern := MODELS.place(LANTERN_MODEL, lamp_pivot, Vector3(0, -0.60, 0), Vector3.ONE * 1.10)
+	light_lantern(lantern)
 	var oil := OmniLight3D.new()
-	oil.position.y = -0.49
+	oil.position.y = -0.43
 	oil.light_color = Color("#ffd191")
 	oil.light_energy = 0.94
 	oil.omni_range = 5.0
 	lamp_pivot.add_child(oil)
 	bow_lamp = SpotLight3D.new()
-	bow_lamp.position.y = -0.48
+	bow_lamp.position.y = -0.43
 	bow_lamp.rotation_degrees.y = -90
 	bow_lamp.light_color = Color("#ffce82")
 	bow_lamp.light_energy = 2.0
@@ -592,13 +604,13 @@ func swing_lamp(delta: float) -> void:
 	var local_up := float_body.global_basis.orthonormalized().transposed() * Vector3.UP
 	var acceleration := clampf((speed - prior_lamp_speed) / maxf(delta, 0.004), -9.0, 9.0)
 	var target := Vector2(local_up.z + hull_turn_rate * speed * 0.065,
-		-local_up.x - acceleration * 0.057).limit_length(0.60)
+		-local_up.x - acceleration * 0.057).limit_length(0.37)
 	prior_lamp_speed = speed
 	var steps := maxi(1, ceili(delta * 90.0))
 	var step := delta / steps
 	for i in steps:
 		lamp_velocity += ((target - lamp_angle) * 48.0 - lamp_velocity * 3.5) * step
-		lamp_angle = (lamp_angle + lamp_velocity * step).limit_length(0.76)
+		lamp_angle = (lamp_angle + lamp_velocity * step).limit_length(0.49)
 	lamp_pivot.rotation = Vector3(lamp_angle.x, 0.0, lamp_angle.y)
 
 func build_pickups() -> void:
@@ -625,10 +637,28 @@ func build_wildlife() -> void:
 		MARINE_MODELS.rig(self, animal, creature.id)
 
 func update_lamps() -> void:
-	var lit: bool = title_open or state.chapter >= 4 and not (film.get("port", -1) == 3 and film.get("line", 0) == 0)
-	beacon.material_override = material("#ffd079", 0.2, 2.0) if lit else beacon_unlit
-	beam.visible = lit
 	bow_lamp.visible = state.installed.has("lamp")
+
+func update_lighthouse(night: float, weather: float) -> void:
+	var restored: bool = state.chapter >= 4 and not (film.get("port", -1) == 3 and film.get("line", 0) == 0)
+	var strength := 0.0
+	if title_open:
+		strength = 1.0
+	elif restored:
+		strength = clampf(night * 0.77 + weather * 0.50 + 0.12, 0.0, 1.0)
+	else:
+		strength = maxf(night, weather * 0.88) * 0.45
+	var lit := strength > 0.08
+	beam.visible = lit
+	title_beam.visible = lit
+	beacon.material_override = (restored_beacon if restored or title_open else pilot_beacon) if lit else beacon_unlit
+	if not lit:
+		return
+	beam_finish.set_shader_parameter("intensity", strength)
+	beam.light_energy = 6.0 * strength
+	var heading_ := -0.18 + sin(title_elapsed * 0.19) * 0.29 if title_open else time * (TAU / 17.0)
+	title_beam.rotation.y = heading_
+	beam.look_at(beam.global_position + Vector3(cos(heading_), -0.048, -sin(heading_)))
 
 func wave_exposure(point: Vector3) -> float:
 	var distance_sq := INF
@@ -922,7 +952,6 @@ func _physics_process(delta: float) -> void:
 		air = Color("#465b80").lerp(Color("#25334c"),weather*0.56)
 		sea_material.set_shader_parameter("title_sea", 1.0)
 		sky_material.set_shader_parameter("title_sky", 1.0)
-		title_beam.rotation.y = -0.18 + sin(title_elapsed*0.19)*0.29
 	var front := approaching_front()
 	var wind := storm_direction()
 	sky_material.set_shader_parameter("lightning", flash)
@@ -944,7 +973,7 @@ func _physics_process(delta: float) -> void:
 		sky_material.set_shader_parameter("sunset", sunset)
 		sky_material.set_shader_parameter("weather", weather)
 	environment.fog_light_color = air.lerp(Color("#4c6070"), night_bank.density * 0.68)
-	environment.fog_density = lerpf(0.007, 0.022, night) + weather * 0.020 + night_bank.density * 0.024
+	environment.fog_density = lerpf(0.007, 0.031, night) + weather * 0.021 + night_bank.density * 0.046
 	environment.ambient_light_color = Color("#a1b7b9").lerp(Color("#778eb3"),night).lerp(Color("#718094"),weather*0.62)
 	environment.ambient_light_energy = lerpf(0.82, 0.52, night) * (1.0 - weather*0.43)
 	var daylight := smoothstep(-0.19,0.42,sun)
@@ -956,7 +985,7 @@ func _physics_process(delta: float) -> void:
 		lighting.look_at(Vector3(0.36,-0.48,-0.65))
 	else:
 		lighting.look_at(-sun_direction)
-	beam.rotation = Vector3(-0.18, time * 0.52, 0)
+	update_lighthouse(night, weather)
 	water_geometry.position = boat.position
 	sea_material.set_shader_parameter("clock", time)
 	sea_material.set_shader_parameter("darkness", night)
@@ -982,7 +1011,7 @@ func _physics_process(delta: float) -> void:
 	sea_material.set_shader_parameter("heading", Vector2(direction.x, direction.z) * (-1.0 if speed < 0 else 1.0))
 	update_wake(direction)
 	update_camera(delta)
-	update_beacon_reflection(night)
+	update_beacon_reflection()
 	sea_rain.animate(camera.position, wind, time, weather)
 	var nearest_shore := Vector2(3000, 3000)
 	var shore_distance := 73.0 * 73.0
@@ -1000,7 +1029,7 @@ func _physics_process(delta: float) -> void:
 		clock_timer = 0
 		hud.refresh()
 
-func update_beacon_reflection(night: float) -> void:
+func update_beacon_reflection() -> void:
 	if not beam.visible:
 		sea_material.set_shader_parameter("beacon_strength",0.0)
 		return
@@ -1009,7 +1038,12 @@ func update_beacon_reflection(night: float) -> void:
 	var facing := Vector2(lamp.x-observer.x,lamp.z-observer.z)
 	var distance := facing.length()
 	var intensity := 1.0-smoothstep(42.0,118.0,distance)
-	intensity *= 0.95 if title_open else night*0.75+0.20
+	if title_open:
+		intensity *= 0.95
+	else:
+		var sweep := Vector2(-beam.global_basis.z.x, -beam.global_basis.z.z).normalized()
+		var toward_observer := -facing.normalized()
+		intensity *= smoothstep(0.77, 0.98, sweep.dot(toward_observer)) * beam.light_energy / 6.0
 	sea_material.set_shader_parameter("beacon_strength",intensity)
 	if intensity <= 0.001:
 		return
