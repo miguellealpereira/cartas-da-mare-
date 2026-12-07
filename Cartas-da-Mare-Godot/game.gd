@@ -988,6 +988,7 @@ func _physics_process(delta: float) -> void:
 	var front := approaching_front()
 	var wind := storm_direction()
 	sky_material.set_shader_parameter("lightning", flash)
+	sea_material.set_shader_parameter("lightning", flash)
 	sky_material.set_shader_parameter("night_mist", night_bank.density)
 	for light in harbor_lights:
 		light.visible = light.global_position.distance_squared_to(boat.position) < 6500.0 and (night > 0.22 or weather > 0.50)
@@ -998,9 +999,14 @@ func _physics_process(delta: float) -> void:
 		last_sun = sun_direction
 		last_front = front
 		sky_material.set_shader_parameter("sun_direction", sun_direction)
-		sky_material.set_shader_parameter("cloud_drift", Vector2(time*0.00345,time*0.00215))
-		sky_material.set_shader_parameter("front_progress", maxf(front, skull_weather))
+		var cloud_drift := Vector2(time * 0.00345, time * 0.00215)
+		var front_progress := maxf(front, skull_weather)
+		sky_material.set_shader_parameter("cloud_drift", cloud_drift)
+		sky_material.set_shader_parameter("front_progress", front_progress)
 		sky_material.set_shader_parameter("storm_direction", wind)
+		sea_material.set_shader_parameter("cloud_drift", cloud_drift)
+		sea_material.set_shader_parameter("front_progress", front_progress)
+		sea_material.set_shader_parameter("storm_direction", wind)
 		sea_material.set_shader_parameter("sun_direction", sun_direction)
 		sky_material.set_shader_parameter("night", night)
 		sky_material.set_shader_parameter("sunset", sunset)

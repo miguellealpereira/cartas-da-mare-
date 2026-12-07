@@ -1,5 +1,7 @@
 shader_type sky;
 
+#include "res://cloud_projection.gdshaderinc"
+
 uniform float night;
 uniform float night_mist;
 uniform float lightning;
@@ -40,9 +42,8 @@ void sky() {
 
 	// Perspective on two different cloud layers makes the lower clouds move faster.
 	vec2 high_plane = ray.xz / (0.59 + altitude);
-	vec2 low_plane = ray.xz / (0.19 + altitude);
 	vec2 high_uv = high_plane*0.195 + vec2(0.19,0.32) + cloud_drift*0.39;
-	vec2 low_uv = low_plane*0.118 + vec2(0.41,0.67) + cloud_drift + storm_direction*advance*0.105;
+	vec2 low_uv = lower_cloud_uv(ray, cloud_drift, storm_direction, advance);
 	float upper = texture(cloud_noise,high_uv).r;
 	float lower = texture(cloud_noise,low_uv).r;
 	float detail = texture(cloud_noise,low_uv*2.73 + vec2(0.25,0.18) + cloud_drift*0.77).r;

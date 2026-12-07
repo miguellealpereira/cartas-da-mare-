@@ -1,6 +1,8 @@
 shader_type spatial;
 render_mode unshaded, cull_disabled;
 
+#include "res://cloud_projection.gdshaderinc"
+
 uniform float clock;
 uniform float darkness;
 uniform float weather;
@@ -9,6 +11,10 @@ uniform float island_size = 1.0;
 uniform float night_mist = 0.0;
 uniform float title_sea;
 uniform float sunset;
+uniform vec2 cloud_drift;
+uniform vec2 storm_direction;
+uniform float front_progress;
+uniform float lightning;
 uniform vec3 sun_direction = vec3(0.5, 0.5, -0.5);
 uniform vec2 boat_position;
 uniform vec2 heading = vec2(1.0, 0.0);
@@ -211,33 +217,48 @@ void fragment() {
 	vec3 n = normalize(vec3(-surface_slope.x * 1.15, 1.0, -surface_slope.y * 1.20));
 	vec3 eye = normalize(CAMERA_POSITION_WORLD - vec3(p.x, swell, p.y));
 	float edge = 1.0 - clamp(dot(n, eye), 0.0, 1.0);
-	float reflectance = 0.028 + edge * edge * edge * 0.97;
+	float edge_sq = edge * edge;
+	float reflectance = 0.02 + 0.98 * edge_sq * edge_sq * edge;
 	float face = smoothstep(-0.22, 0.24, dot(slope, vec2(0.8, 0.6)));
 	vec3 light_side = mix(vec3(0.05, 0.08, 0.081), vec3(0.034, 0.055, 0.06), weather);
 	base += (face - 0.34) * light_side * close_water * (1.0 - darkness * 0.64);
-	vec3 daylight = mix(vec3(0.29, 0.54, 0.62), vec3(0.47, 0.33, 0.23), sunset * 0.60);
-	vec3 reflected = mix(daylight, vec3(0.069, 0.113, 0.165), darkness);
-	reflected = mix(reflected, vec3(0.115, 0.155, 0.222), weather * 0.76);
+
 	vec3 outgoing = reflect(-eye, n);
-	float alignment = max(0.0, dot(outgoing, sun_direction));
-	float horizon = 1.0-smoothstep(-0.09,0.67,outgoing.y);
-	reflected *= mix(0.72,1.22,horizon);
+	float altitude = max(outgoing.y, 0.0);
+	float horizon = 1.0 - smoothstep(0.004, 0.37, altitude);
+	vec3 sky_haze = mix(vec3(0.60, 0.75, 0.82), vec3(0.096, 0.15, 0.233), darkness);
+	vec3 sky_blue = mix(vec3(0.082, 0.30, 0.60), vec3(0.014, 0.029, 0.071), darkness);
+	sky_haze = mix(sky_haze, vec3(0.79, 0.43, 0.28), sunset * 0.44);
+	vec3 reflected = mix(sky_blue, sky_haze, horizon);
+	float advance = max(front_progress, weather * 0.94);
+	vec2 bearing = outgoing.xz / max(length(outgoing.xz), 0.001);
+	float front_edge = mix(0.96, -0.58, advance);
+	float front = smoothstep(front_edge - 0.21, front_edge + 0.20, dot(bearing, storm_direction))
+		* smoothstep(0.015, 0.35, advance);
+	float storm_cover = max(weather * 0.92, front * horizon * 0.69);
+	reflected = mix(reflected, mix(vec3(0.045, 0.077, 0.124), vec3(0.132, 0.181, 0.236), horizon), storm_cover);
 	if (high_detail && close_water > 0.10) {
-		vec2 sky_patch = outgoing.xz / (0.62 + abs(outgoing.y));
-		float cloud = textureLod(foam_noise,sky_patch*0.27+vec2(clock*0.0015,0.31),0.0).r;
-		reflected *= 0.91 + cloud * 0.21;
+		vec2 cloud_uv = lower_cloud_uv(outgoing, cloud_drift, storm_direction, advance);
+		float cloud = textureLod(foam_noise, cloud_uv, 0.0).r;
+		float cover = smoothstep(0.45 - storm_cover * 0.16, 0.68 - storm_cover * 0.11, cloud);
+		cover *= smoothstep(0.006, 0.17, altitude) * close_water;
+		vec3 cloud_color = mix(vec3(0.47, 0.56, 0.67), vec3(0.08, 0.11, 0.16), max(darkness, storm_cover));
+		reflected = mix(reflected, cloud_color, cover * 0.82);
 	}
-	float sun = smoothstep(-0.04, 0.15, sun_direction.y) * (1.0 - weather * 0.91);
+	float alignment = max(0.0, dot(outgoing, sun_direction));
+	float sun = smoothstep(-0.04, 0.15, sun_direction.y) * (1.0 - storm_cover);
 	float glow = pow(alignment, 8.0) * sun;
-	float glint = pow(alignment, 34.0) * sun;
-	float moon = pow(max(0.0,dot(outgoing,-sun_direction)),31.0)*darkness*(1.0-weather*0.87);
-	reflected = mix(reflected, vec3(0.17,0.30,0.51), title_sea * 0.82);
-	base = mix(base, reflected, reflectance * 0.71);
-	base = mix(base, base * vec3(0.78,1.14,1.43), title_sea);
-	base += vec3(0.035,0.068,0.13) * face * title_sea * close_water;
+	// Broaden the glint at distance so small ripples don't produce flickering points.
+	float glint = pow(alignment, mix(23.0, 52.0, close_water)) * sun;
+	float moon = pow(max(0.0, dot(outgoing, -sun_direction)), 31.0) * darkness * (1.0 - storm_cover);
+	reflected = mix(reflected, reflected * vec3(0.58, 0.82, 1.20), title_sea);
+	reflected += vec3(0.21, 0.27, 0.39) * lightning * 0.42;
+	base = mix(base, reflected, 0.12 + reflectance * 0.65);
+	base = mix(base, base * vec3(0.78, 1.14, 1.43), title_sea);
+	base += vec3(0.035, 0.068, 0.13) * face * title_sea * close_water;
 	base += glow * vec3(0.13, 0.114, 0.061)
-	      + glint * mix(vec3(0.38, 0.44, 0.35), vec3(0.62, 0.36, 0.13), sunset) * 0.63;
-	base += moon * vec3(0.105,0.18,0.26);
+		+ glint * mix(vec3(0.38, 0.44, 0.35), vec3(0.62, 0.36, 0.13), sunset) * 0.63;
+	base += moon * vec3(0.105, 0.18, 0.26);
 	base *= 1.0 - hull_shadow*0.29;
 	if (beacon_strength > 0.001) {
 		vec2 offset = p - beacon_mirror.xy;
