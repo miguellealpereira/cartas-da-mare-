@@ -577,6 +577,7 @@ func build_boat() -> void:
 	boat.add_child(float_body)
 	MODELS.place(FISHING_BOAT, float_body, Vector3(-0.04, -0.30, 0), Vector3(0.86, 0.78, 0.85), PI / 2.0)
 	BOAT_DECK.build(self, float_body)
+	BOAT_DECK.fasten_bow_rail(self, float_body)
 	block(float_body, Vector3(-1.37, 0.94, 0.56), Vector3(0.068, 1.28, 0.068), "#614734")
 	block(float_body, Vector3(-1.37, 1.55, 0.29), Vector3(0.068, 0.06, 0.60), "#614734")
 	lamp_pivot = Node3D.new()
