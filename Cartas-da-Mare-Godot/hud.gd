@@ -162,6 +162,11 @@ func _ready() -> void:
 	play_button = title_action(title_actions, "Jogar", game.enter_game, 135)
 	title_action(title_actions, "Opções", open_options, 110)
 	title_action(title_actions, "Sair", game.quit_game, 87)
+	if not game.save_message.is_empty():
+		var recovery := label(game.save_message, 17, CREAM)
+		recovery.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		shaded_label(recovery)
+		title_menu.add_child(recovery)
 	refresh()
 
 func title_action(parent: Control, text: String, callback: Callable, width: float) -> Button:

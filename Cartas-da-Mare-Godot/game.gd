@@ -1,5 +1,6 @@
 extends Node3D
 
+const SAVE_SYSTEM = preload("res://save_system.gd")
 const SAVE_PATH = "user://cartas.json"
 const PAINT = preload("res://paint.gdshader")
 const SEA = preload("res://sea.gdshader")
@@ -43,6 +44,9 @@ var state := {
 	"weather": 0.0, "storm_target": 0.0, "weather_timer": 0.0, "front_bearing": null, "panorama": false, "boarded": false,
 	"sighting_places": {}, "ceramics": 0, "bells": 0, "found_relics": []
 }
+var save_message := ""
+var save_blocked := false
+var save_error_reported := false
 var inventory_nodes: Dictionary
 var animal_nodes: Dictionary
 var wildlife_dwell: Dictionary
@@ -1072,33 +1076,50 @@ func rest() -> void:
 	save_game()
 
 func restore() -> void:
-	if not FileAccess.file_exists(SAVE_PATH):
+	var saved := SAVE_SYSTEM.read(SAVE_PATH, state, ports.size())
+	match saved.status:
+		"future", "unreadable":
+			save_blocked = true
+			save_message = "O progresso existente está protegido. Esta sessão não será salva."
+			return
+		"invalid":
+			if SAVE_SYSTEM.preserve(SAVE_PATH) != OK:
+				save_blocked = true
+				save_message = "Não foi possível proteger o save danificado. Esta sessão não será salva."
+				return
+			save_message = "O save danificado foi guardado. Nenhuma cópia válida foi encontrada."
+		"missing":
+			pass
+	if saved.status != "ok":
+		for suffix in [".next", ".bak"]:
+			saved = SAVE_SYSTEM.read(SAVE_PATH + suffix, state, ports.size())
+			if saved.status == "ok":
+				save_message = "Progresso recuperado de uma cópia local."
+				# Commit a recovered pending write before another save can replace it.
+				if suffix == ".next" and DirAccess.rename_absolute(SAVE_PATH + suffix, SAVE_PATH) != OK:
+					save_blocked = true
+					save_message = "Progresso recuperado. Esta sessão não será salva."
+				break
+	if saved.status != "ok":
 		return
-	var saved: Variant = JSON.parse_string(FileAccess.get_file_as_string(SAVE_PATH))
-	if not saved is Dictionary:
-		return
-	var memory: Dictionary = saved.get("state", {})
-	for key in state:
-		if memory.has(key):
-			state[key] = memory[key]
-	state.chapter = clampi(int(state.chapter), 0, 4)
-	if not memory.has("boarded"):
-		state.boarded = state.intro or state.chapter > 0
-	var stored: Array = saved.get("boat", [])
-	if stored.size() == 2 and LIMITS.has_point(Vector2(float(stored[0]), float(stored[1]))):
+	state = saved.state
+	var stored: Array = saved.boat
+	if stored.size() == 2 and LIMITS.has_point(Vector2(stored[0], stored[1])):
 		boat.position = Vector3(stored[0], 0, stored[1])
-	heading = float(saved.get("heading", heading))
+	heading = saved.heading
 	camera_heading = heading
 
 func save_game() -> void:
-	if title_open:
+	if title_open or save_blocked:
 		return
-	var file := FileAccess.open(SAVE_PATH + ".next", FileAccess.WRITE)
-	if file == null:
-		return
-	file.store_string(JSON.stringify({"state":state,"boat":[boat.position.x,boat.position.z],"heading":heading}))
-	file.close()
-	DirAccess.rename_absolute(SAVE_PATH + ".next", SAVE_PATH)
+	var result := SAVE_SYSTEM.write(SAVE_PATH, state, boat.position, heading)
+	if result != OK and not save_error_reported:
+		save_error_reported = true
+		push_warning("Falha ao gravar progresso: " + error_string(result))
+		if hud != null:
+			hud.notice("Não foi possível salvar o progresso.")
+	elif result == OK:
+		save_error_reported = false
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST and hud != null:
