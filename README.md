@@ -1,12 +1,16 @@
 # Cartas da Maré
 
+![Ilustração de Cartas da Maré com um barco de entregas entre ilhas ao pôr do sol](docs/capa-cartas-da-mare.webp)
+
 **Uma aventura 3D de navegação, entregas e lendas do mar.**
 
 Você é um carteiro que cruza o Arquipélago do Vidro em um pequeno barco. Uma carta esquecida no casaco de Dona Iara leva a uma encomenda para o estaleiro. Aos poucos, as entregas ligam histórias de moradores, rotas esquecidas e estranhos avistamentos no mar.
 
 [**Baixar para Android**](../../releases/latest) · [**Participar do teste aberto**](../../issues/1)
 
-![Barco de entregas navegando perto de um cais no Arquipélago do Vidro](docs/screenshots/navegacao.webp)
+![Captura do jogo com o barco e o Farol do Vidro ao entardecer](docs/screenshots/entardecer.webp)
+
+*O Farol do Vidro ao entardecer, em uma captura do jogo.*
 
 ## A bordo
 
@@ -15,6 +19,8 @@ Você é um carteiro que cruza o Arquipélago do Vidro em um pequeno barco. Uma 
 - **Marque o que encontrar.** Conforme a história avança, a carta náutica revela novas rotas e o diário reúne missões, lendas e avistamentos como o da baleia brilhante.
 
 ## Pelo arquipélago
+
+![Barco de entregas navegando perto de um cais no Arquipélago do Vidro](docs/screenshots/navegacao.webp)
 
 | Farol do Vidro | Conversa no cais |
 | --- | --- |
