@@ -1,6 +1,7 @@
 extends RefCounted
 
-const SEGMENTS := 36
+const SEGMENTS := 48
+const SCULPT = preload("res://mesh_craft.gd")
 # West and east headlands, rear depth, and erosion strength.
 const SHAPES := [
 	Vector4(1.08, 0.94, 1.02, 0.12), # Porto da Linha
@@ -25,6 +26,10 @@ const RIDGES := [
 const STONE := [
 	"#6b6559", "#767565", "#605e64", "#626c70", "#80735c", "#787258",
 	"#a09c83", "#92644e", "#69646c", "#42596f", "#4b6156", "#454c52",
+]
+const SAND := [
+	"#bb9973", "#aa9779", "#baab87", "#b6a285", "#ccaa77", "#baa979",
+	"#beb38f", "#bf8c67", "#ab9a88", "#82959a", "#a3aa7d", "#747b77",
 ]
 const COVER := [
 	"#687854", "#737858", "#606750", "#697767", "#8f805e", "#75904e",
@@ -58,11 +63,24 @@ static func coast(game: Node3D, island: Node3D, index: int) -> PackedVector2Arra
 	var turf := perimeter(index, 3.48, Vector2(11.75, 6.85))
 	var stone := Color(STONE[index])
 	var cover := Color(COVER[index])
+	var sand := Color(SAND[index])
+	# Only the dry terrain changes. The collision and wave shoreline stays on the shore ring.
+	for i in SEGMENTS:
+		var angle := TAU * i / SEGMENTS
+		var gate := smoothstep(0.02, 0.30, absf(cos(angle))) if sin(angle) > 0.0 else 1.0
+		var bluff := 0.53 + sin(angle * 3.0 + index * 1.7) * 0.29 + cos(angle * 7.0 - index) * 0.13
+		var tidal_flat := smoothstep(0.45, 0.85, sin(angle + index * 1.21))
+		shelf[i] = shelf[i].lerp(shore[i], tidal_flat * gate * 0.65)
+		shelf[i].y += gate * ((bluff - 0.45) * 0.84)
+		turf[i].y += gate * ((bluff - 0.36) * 2.55 - tidal_flat * 0.39)
+		var erode := gate * (0.23 * sin(angle * 9.0 - index) + 0.17 * sin(angle * 17.0 + index))
+		turf[i].x *= 1.0 + erode * 0.14
+		turf[i].z = -10.0 + (turf[i].z + 10.0) * (1.0 + erode * 0.16)
 	var mesh := SurfaceTool.new()
 	mesh.begin(Mesh.PRIMITIVE_TRIANGLES)
 	mesh.set_smooth_group(-1)
 	band(mesh, base, shore, stone.darkened(0.25))
-	band(mesh, shore, shelf, stone.lightened(0.09))
+	band(mesh, shore, shelf, sand, stone, index)
 	# An uneven seam follows the rock bedding without shifting the collision shoreline.
 	var bedding := shelf.duplicate()
 	var upper_bedding := shelf.duplicate()
@@ -71,19 +89,22 @@ static func coast(game: Node3D, island: Node3D, index: int) -> PackedVector2Arra
 		bedding[i] = shelf[i].lerp(turf[i], height)
 		upper_bedding[i] = shelf[i].lerp(turf[i], height + 0.12)
 	band(mesh, shelf, bedding, stone.darkened(0.075))
-	band(mesh, bedding, upper_bedding, stone.lightened(0.085))
+	band(mesh, bedding, upper_bedding, stone.lightened(0.14), sand.darkened(0.22), index)
 	band(mesh, upper_bedding, turf, stone)
 	var crest: Vector2 = RIDGES[index]
 	# Add rear relief to the terrain mesh. The central platform stays level for buildings.
 	var inner := turf.duplicate()
 	for i in SEGMENTS:
-		inner[i] = Vector3(0, 3.48, -10).lerp(turf[i], 0.83)
-		var rear := smoothstep(2.65, 7.0, -inner[i].z - 10.0)
+		var angle := TAU * i / SEGMENTS
+		var t := 0.82 + 0.035 * sin(angle * 5.0 + index)
+		inner[i] = Vector3(0, 3.48, -10).lerp(turf[i], t)
+		var rear := smoothstep(1.9, 7.4, -inner[i].z - 10.0)
 		var elevation := lerpf(crest.x, crest.y, smoothstep(-4.0, 4.0, inner[i].x))
-		inner[i].y += rear * elevation
+		var spur := maxf(0.0, sin(angle * 4.0 + index * 0.8)) * (0.8 + elevation * 0.39)
+		inner[i].y += rear * (elevation + spur)
 	var platform := perimeter(index, 3.48, Vector2(7.9, 4.2))
-	band(mesh, turf, inner, cover.darkened(0.05))
-	band(mesh, inner, platform, cover)
+	band(mesh, turf, inner, cover.darkened(0.055), stone, index + 2)
+	band(mesh, inner, platform, cover, cover.lightened(0.19), index + 3)
 	var boundary := PackedVector2Array()
 	for i in SEGMENTS:
 		var next := (i + 1) % SEGMENTS
@@ -100,7 +121,94 @@ static func coast(game: Node3D, island: Node3D, index: int) -> PackedVector2Arra
 	material.set_shader_parameter("use_vertex_tint", true)
 	land.material_override = material
 	island.add_child(land)
+	dress_coast(game, island, land, index, stone, cover, sand)
 	return boundary
+
+static func dress_coast(game: Node3D, island: Node3D, land: MeshInstance3D, index: int,
+		stone: Color, cover: Color, sand: Color) -> void:
+	var scenery := SCULPT.new()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 8533 + 457 * index
+	# Each silhouette keeps the settled center open and puts relief on its flanks.
+	var strata := [5.0, 3.7, 5.9, 7.1, 2.6, 2.9, 7.8, 4.9, 5.7, 8.4, 4.0, 4.5]
+	if index != 11:
+		var flank := -1.0 if index % 3 == 0 else 1.0
+		for i in range(4):
+			var x := flank * (6.1 + i * 0.62)
+			var z := -13.75 - i * 0.86
+			var base := ground_height(land, x, z)
+			if base < 2.0:
+				continue
+			var height: float = strata[index] * (0.93 - i * 0.14)
+			var width := 1.55 + i * 0.15
+			var lean := Vector3(flank * 0.43, 0, rng.randf_range(-0.35, 0.35))
+			var foot := Vector3(x, base - 0.46, z)
+			scenery.taper([foot, foot + Vector3.UP * height * 0.43,
+				foot + Vector3.UP * height * 0.85 + lean, foot + Vector3.UP * height + lean * 1.28],
+				[width, width * 0.89, width * 0.61, 0.12], stone.darkened(0.08 + i * 0.042), 7, 0.81)
+			scenery.ellipsoid(foot + Vector3.UP * (height * 0.48),
+				Vector3(width * 0.83, height * 0.31, width * 0.79), stone.lightened(0.10), 7, 5, 0.21)
+	if index == 3 or index == 8:
+		var start := Vector2(-9.0 if index == 3 else 5.3, -10.7 if index == 3 else -14.1)
+		var finish := start + Vector2(4.7, -0.6)
+		var left := Vector3(start.x, maxf(2.05, ground_height(land, start.x, start.y)) - 0.85, start.y)
+		var right := Vector3(finish.x, maxf(2.05, ground_height(land, finish.x, finish.y)) - 0.85, finish.y)
+		var span := right - left
+		var crown := maxf(left.y, right.y) + 5.05
+		var center := left.lerp(right, 0.51)
+		center.y = crown
+		var shoulder_left := left + span * 0.11
+		shoulder_left.y = crown - 1.44
+		var shoulder_right := right - span * 0.11
+		shoulder_right.y = crown - 1.22
+		scenery.taper([left, left.lerp(shoulder_left, 0.48), shoulder_left, center,
+			shoulder_right, right.lerp(shoulder_right, 0.51), right],
+			[1.04, 0.87, 0.90, 0.96, 0.82, 0.79, 0.97], stone.lightened(0.12), 8, 0.82)
+		scenery.ellipsoid(center + Vector3(0.15, 0.47, -0.2),
+			Vector3(1.68, 0.43, 0.92), stone.darkened(0.025), 7, 4, 0.19)
+	for i in (7 if index == 11 else 26):
+		var angle := rng.randf_range(0.0, TAU)
+		var rim := outline(index, angle) * Vector2(11.6, 6.78) * rng.randf_range(0.70, 0.98)
+		var x := rim.x
+		var z := rim.y - 10.0
+		if z > -8.0 and absf(x) < 2.65:
+			continue
+		var y := ground_height(land, x, z)
+		if y < 1.24:
+			continue
+		var size := rng.randf_range(0.38, 1.20)
+		var stone_patch := i % 3 == 0 or index == 11
+		var tint := stone.lerp(sand, 0.26) if stone_patch else cover.lerp(Color("#a9ad65"), rng.randf_range(0.06, 0.37))
+		scenery.ellipsoid(Vector3(x, y + size * 0.12, z),
+			Vector3(size * 1.11, size * (0.48 if stone_patch else 0.68), size * 0.70),
+			tint, 7, 4, 0.25)
+	if index in [0, 3, 5, 10]:
+		for i in 4:
+			var side := -1.0 if i < 2 else 1.0
+			var x := side * (7.5 + (i % 2) * 1.1)
+			var z := -9.36 - (i % 2) * 1.42
+			var y := ground_height(land, x, z)
+			if y > 1.58:
+				coastal_palm(scenery, Vector3(x, y - 0.10, z), 2.9 + i * 0.46, i * 3.1 + index)
+	SCULPT.attach(game, island, scenery.finish(), "Formações e vegetação da ilha", 0.50)
+
+static func coastal_palm(mesh: RefCounted, root: Vector3, height: float, heading: float) -> void:
+	var wind := Vector3(cos(heading), 0, sin(heading))
+	var crown := root + Vector3.UP * height + wind * 0.72
+	mesh.taper([root, root + Vector3.UP * height * 0.40 + wind * 0.13,
+		root + Vector3.UP * height * 0.75 + wind * 0.42, crown],
+		[0.19, 0.15, 0.115, 0.085], Color("#82694f"), 7)
+	var leaves := [Color("#536f4c"), Color("#67834e"), Color("#779459")]
+	for i in 7:
+		var bearing := heading + TAU * i / 7.0
+		var axis := Vector3(cos(bearing), 0, sin(bearing))
+		var side := Vector3(-axis.z, 0, axis.x)
+		var reach := 1.49 + sin(i * 2.64) * 0.34
+		var rib := crown + axis * reach * 0.52 + Vector3.UP * 0.23
+		var tip := crown + axis * reach - Vector3.UP * (0.42 + 0.12 * sin(i))
+		var tint: Color = leaves[i % leaves.size()]
+		mesh.quad(crown, rib + side * 0.29 - Vector3.UP * 0.12, tip, rib, tint, Vector3.UP)
+		mesh.quad(crown, rib, tip, rib - side * 0.31 - Vector3.UP * 0.13, tint.darkened(0.22), Vector3.UP)
 
 static func ground_height(land: MeshInstance3D, x: float, z: float) -> float:
 	var origin := Vector3(x, 30.0, z)
@@ -117,9 +225,12 @@ static func triangle(mesh: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, tint
 		mesh.set_color(tint)
 		mesh.add_vertex(point)
 
-static func band(mesh: SurfaceTool, lower: Array[Vector3], upper: Array[Vector3], tint: Color) -> void:
+static func band(mesh: SurfaceTool, lower: Array[Vector3], upper: Array[Vector3], tint: Color,
+		detail: Color = Color(0, 0, 0, 0), seed_: int = 0) -> void:
 	for i in SEGMENTS:
 		var next := (i + 1) % SEGMENTS
-		var tone := tint.darkened(0.08 + 0.07 * sin(i * 1.31))
+		var grain := 0.50 + 0.50 * sin(i * 0.63 + seed_ * 1.4)
+		var blend := grain * 0.82 * detail.a
+		var tone := tint.lerp(detail, blend).darkened(0.05 + 0.06 * sin(i * 1.31))
 		triangle(mesh, lower[i], lower[next], upper[next], tone)
-		triangle(mesh, lower[i], upper[next], upper[i], tone)
+		triangle(mesh, lower[i], upper[next], upper[i], tone.lightened(0.035 * grain))
