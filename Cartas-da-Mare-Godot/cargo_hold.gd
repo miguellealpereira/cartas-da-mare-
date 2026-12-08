@@ -16,8 +16,9 @@ var origin := Vector2.ZERO
 var dragging := false
 
 func setup() -> void:
+	add_theme_constant_override("separation", 14)
 	var bench := HBoxContainer.new()
-	bench.add_theme_constant_override("separation", 24)
+	bench.add_theme_constant_override("separation", 16)
 	add_child(bench)
 	var grid := GridContainer.new()
 	grid.columns = 2
@@ -31,16 +32,23 @@ func setup() -> void:
 		tile.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		tile.expand_icon = true
 		tile.icon = WOOD if key == "wood" else (COAL if key == "coal" else null)
-		tile.add_theme_constant_override("icon_max_width", 38)
+		tile.add_theme_constant_override("icon_max_width", 42)
+		tile.add_theme_constant_override("h_separation", 13)
+		tile.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		tile.add_theme_stylebox_override("disabled", hud.style(Color("#13272c"), 9, 12, hud.RIM))
 		slots[key] = tile
 	fire = hud.harbor_option(bench, "Fornalha", stoke)
-	fire.custom_minimum_size = Vector2(174, 152)
+	fire.custom_minimum_size = Vector2(196, 160)
+	fire.add_theme_font_size_override("font_size", 20)
+	fire.add_theme_stylebox_override("normal", hud.panel_skin(Color("#372820"), 13, 14, Color("#bd835a")))
+	fire.add_theme_stylebox_override("hover", hud.style(Color("#59382a"), 13, 14, Color("#f0aa66")))
 	fire.icon = FIRE
 	fire.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	fire.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
 	fire.expand_icon = true
 	fire.add_theme_constant_override("icon_max_width", 52)
-	status = hud.label("", 17, hud.CREAM)
+	status = hud.label("", 16, hud.CREAM)
+	status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	add_child(status)
 	ghost = TextureRect.new()
 	ghost.mouse_filter = Control.MOUSE_FILTER_IGNORE

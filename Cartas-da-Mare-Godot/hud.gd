@@ -1,10 +1,14 @@
 extends CanvasLayer
 
-const INK = Color("#12282b")
-const GOLD = Color("#e9c48d")
-const CREAM = Color("#f8e4bd")
-const PAPER = Color("#ecdfbf")
-const BROWN = Color("#44352a")
+const INK = Color("#0c2027")
+const DECK = Color("#132e35")
+const PATINA = Color("#79b1aa")
+const BRASS = Color("#ae8b59")
+const RIM = Color("#ae8b5980")
+const GOLD = Color("#e4be83")
+const CREAM = Color("#f5e8d0")
+const PAPER = Color("#eee0c3")
+const BROWN = Color("#3d2c24")
 const CHART = preload("res://chart.gd")
 const PAPER_SHADER = preload("res://art/old_paper.gdshader")
 const TURN_SHADER = preload("res://art/page_turn.gdshader")
@@ -55,6 +59,9 @@ var play_button: Button
 var film_content: VBoxContainer
 var clock_label: Label
 var steam_button: Button
+var steam_percent_label: Label
+var notice_plate: Panel
+var display_font: SystemFont
 var steam_meter: Control
 var hold_button: Button
 var steam_label: Label
@@ -74,6 +81,8 @@ var page := 0
 var species := 0
 
 func _ready() -> void:
+	display_font = SystemFont.new()
+	display_font.font_names = PackedStringArray(["Noto Serif", "Liberation Serif", "DejaVu Serif", "serif"])
 	layout = Control.new()
 	layout.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	layout.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -85,39 +94,46 @@ func _ready() -> void:
 	layout.add_child(navigation)
 	navigation.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
+	var toolbar := PanelContainer.new()
+	toolbar.add_theme_stylebox_override("panel", style(Color("#0c2027e8"), 22, 5, RIM))
+	navigation.add_child(toolbar)
+	place(toolbar, 1, 0, 1, 0, -250, 14, -16, 76)
 	var tools := HBoxContainer.new()
-	tools.add_theme_constant_override("separation",9)
-	navigation.add_child(tools)
-	place(tools,1,0,1,0,-257,17,-18,72)
+	tools.alignment = BoxContainer.ALIGNMENT_END
+	tools.add_theme_constant_override("separation", 4)
+	toolbar.add_child(tools)
 	view_button = icon_action(tools,preload("res://art/icon-camera.svg"),"Câmera panorâmica",game.toggle_panorama)
 	diary_button = icon_action(tools,preload("res://art/icon-diary.svg"),"Diário de bordo",use_journal)
 	map_button = icon_action(tools,preload("res://art/icon-chart.svg"),"Carta náutica",use_map)
 	icon_action(tools,preload("res://art/icon-settings.svg"),"Opções",open_options)
 
-	route_label = label("",18,GOLD)
+	var route_plate := hud_plate(0.5, 0, -187, 15, 187, 54, 15)
+	route_label = label("", 17, CREAM)
 	route_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	shaded_label(route_label)
-	navigation.add_child(route_label)
-	place(route_label,0.50,0,0.50,0,-233,20,233,48)
+	route_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	route_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	route_plate.add_child(route_label)
+	place(route_label, 0, 0, 1, 1, 12, 0, -12, 0)
+	hud_plate(0, 0, 16, 14, 199, 71, 15)
 	clock_dial = TextureRect.new()
 	clock_dial.texture = preload("res://art/icon-clock.svg")
 	clock_dial.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	clock_dial.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	navigation.add_child(clock_dial)
-	place(clock_dial, 0, 0, 0, 0, 19, 14, 53, 48)
+	place(clock_dial, 0, 0, 0, 0, 25, 25, 59, 59)
 	clock_dial.draw.connect(draw_clock_hands)
-	clock_label = label("",16,CREAM)
-	shaded_label(clock_label)
+	clock_label = label("", 15, CREAM)
 	navigation.add_child(clock_label)
-	place(clock_label,0,0,0,0,60,19,232,79)
+	place(clock_label,0,0,0,0,67,20,195,70)
 
 	wheel = Panel.new()
-	wheel.add_theme_stylebox_override("panel", style(Color("#234143e8"), 90, 0, GOLD))
+	wheel.add_theme_stylebox_override("panel", style(Color("#10282edc"), 90, 0, RIM))
+	wheel.draw.connect(draw_helm_ring)
 	wheel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	navigation.add_child(wheel)
 	place(wheel, 0, 1, 0, 1, 25, -139, 145, -19)
 	knob = Panel.new()
-	knob.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
+	knob.add_theme_stylebox_override("panel", style(Color("#1e3b40"), 30, 0, BRASS))
 	knob.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	wheel.add_child(knob)
 	knob.size = Vector2(54, 54)
@@ -127,34 +143,45 @@ func _ready() -> void:
 	helm_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	helm_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	knob.add_child(helm_icon)
-	helm_icon.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	place(helm_icon, 0, 0, 1, 1, 6, 6, -6, -6)
 	release_helm()
 
 	steam_button = harbor_option(navigation, "", open_cargo_hold)
 	steam_button.tooltip_text = "Combustível na fornalha"
-	place(steam_button, 0, 0, 0, 0, 22, 68, 206, 141)
+	place(steam_button, 0, 0, 0, 0, 16, 80, 199, 149)
 	steam_meter = preload("res://boiler_gauge.gd").new()
 	steam_meter.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	steam_button.add_child(steam_meter)
-	place(steam_meter, 0, 0, 0, 0, 4, 5, 67, 68)
-	steam_label = label("", 15, CREAM)
+	place(steam_meter, 0, 0, 0, 0, 6, 5, 65, 64)
+	steam_percent_label = label("", 22, CREAM)
+	steam_button.add_child(steam_percent_label)
+	place(steam_percent_label, 0, 0, 1, 0, 72, 4, -5, 36)
+	steam_label = label("", 13, PATINA)
 	steam_button.add_child(steam_label)
-	place(steam_label, 0, 0, 1, 1, 72, 14, -5, -5)
-	hold_button = icon_action(navigation, preload("res://art/icon-hold.svg"), "Abrir porão", open_cargo_hold)
-	place(hold_button, 0, 0, 0, 0, 22, 151, 78, 207)
+	place(steam_label, 0, 0, 1, 1, 72, 36, -5, -5)
+	hold_button = harbor_option(navigation, "Porão", open_cargo_hold)
+	hold_button.icon = preload("res://art/icon-hold.svg")
+	hold_button.expand_icon = true
+	hold_button.add_theme_constant_override("icon_max_width", 25)
+	hold_button.add_theme_constant_override("h_separation", 10)
+	place(hold_button, 0, 0, 0, 0, 16, 157, 138, 207)
 
 	anchor_button = icon_action(navigation, preload("res://art/icon-anchor.svg"), "Baixar âncora", game.toggle_anchor)
 	anchor_button.toggle_mode = true
 	place(anchor_button, 0, 1, 0, 1, 158, -75, 214, -19)
 	dock_button = action(navigation, "", game.interact)
 	place(dock_button, 1, 1, 1, 1, -218, -77, -20, -20)
-	notice_label = label("", 18, CREAM)
+	notice_plate = hud_plate(0.5, 0, -224, 67, 224, 109, 12)
+	notice_plate.hide()
+	notice_label = label("", 16, CREAM)
 	notice_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	navigation.add_child(notice_label)
-	place(notice_label, 0.2, 0.15, 0.8, 0.15, 0, 0, 0, 46)
+	notice_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	notice_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	notice_plate.add_child(notice_label)
+	place(notice_label, 0, 0, 1, 1, 8, 0, -8, 0)
 
 	book_backdrop = ColorRect.new()
-	book_backdrop.color = Color("#07181bcc")
+	book_backdrop.color = Color("#06151bd9")
 	layout.add_child(book_backdrop)
 	book_backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	card = PanelContainer.new()
@@ -220,7 +247,7 @@ func _ready() -> void:
 	moored.add_theme_color_override("font_color",CREAM)
 	moored.add_theme_color_override("font_focus_color",CREAM)
 	harbor_transcript = PanelContainer.new()
-	harbor_transcript.add_theme_stylebox_override("panel",style(Color("#101b21ee"),7,16,Color("#b996626a")))
+	harbor_transcript.add_theme_stylebox_override("panel",panel_skin(Color("#0c2027f7"), 15, 18, RIM))
 	harbor_overlay.add_child(harbor_transcript)
 	place(harbor_transcript,0.50,1,0.975,1,0,-276,0,-18)
 	var stack := VBoxContainer.new()
@@ -228,7 +255,7 @@ func _ready() -> void:
 	harbor_transcript.add_child(stack)
 	harbor_location = label("",12,GOLD)
 	stack.add_child(harbor_location)
-	harbor_name = label("",25,CREAM)
+	harbor_name = heading_label("", 29, CREAM)
 	stack.add_child(harbor_name)
 	harbor_scroll = ScrollContainer.new()
 	harbor_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -242,7 +269,7 @@ func _ready() -> void:
 	harbor_overlay.hide()
 
 	film_card = PanelContainer.new()
-	film_card.add_theme_stylebox_override("panel", style(INK, 8, 18, GOLD))
+	film_card.add_theme_stylebox_override("panel", panel_skin(Color("#0c2027f5"), 14, 17, RIM))
 	layout.add_child(film_card)
 	place(film_card, 0.17, 1, 0.83, 1, 0, -197, 0, -18)
 	film_content = VBoxContainer.new()
@@ -254,10 +281,7 @@ func _ready() -> void:
 	title_menu.add_theme_constant_override("separation", 20)
 	layout.add_child(title_menu)
 	place(title_menu, 0.55, 0.37, 0.55, 0.37, 0, 0, 425, 166)
-	var wordmark := label("Cartas da Maré", 57, Color("#f6ebd6"))
-	var display_serif := SystemFont.new()
-	display_serif.font_names = PackedStringArray(["Noto Serif", "Liberation Serif", "DejaVu Serif", "serif"])
-	wordmark.add_theme_font_override("font", display_serif)
+	var wordmark := heading_label("Cartas da Maré", 57, CREAM)
 	wordmark.add_theme_color_override("font_shadow_color", Color("#0a1122cf"))
 	wordmark.add_theme_constant_override("shadow_offset_x", 2)
 	wordmark.add_theme_constant_override("shadow_offset_y", 3)
@@ -311,6 +335,35 @@ func style(fill: Color, corner: int, pad: float, border: Color = Color.TRANSPARE
 		skin.set_content_margin(side, pad)
 	return skin
 
+func panel_skin(fill: Color, corner: int, pad: float, border: Color) -> StyleBoxFlat:
+	var skin := style(fill, corner, pad, border)
+	skin.shadow_color = Color("#030b106a")
+	skin.shadow_size = 9
+	skin.shadow_offset = Vector2(0, 4)
+	return skin
+
+func hud_plate(anchor_x: float, anchor_y: float, x1: float, y1: float, x2: float, y2: float, radius: int) -> Panel:
+	var plate := Panel.new()
+	plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	plate.add_theme_stylebox_override("panel", panel_skin(Color("#0c2027e8"), radius, 0, RIM))
+	navigation.add_child(plate)
+	place(plate, anchor_x, anchor_y, anchor_x, anchor_y, x1, y1, x2, y2)
+	return plate
+
+func draw_helm_ring() -> void:
+	var center := wheel.size * 0.5
+	var radius := center.x
+	wheel.draw_arc(center, radius - 10, 0, TAU, 64, RIM, 1.0, true)
+	for i in 16:
+		var direction := Vector2.UP.rotated(TAU * i / 16.0)
+		var inner := radius - (17 if i % 4 == 0 else 13)
+		wheel.draw_line(center + direction * inner, center + direction * (radius - 10), PATINA, 1.0, true)
+
+func heading_label(text: String, size: int, color: Color) -> Label:
+	var heading := label(text, size, color)
+	heading.add_theme_font_override("font", display_font)
+	return heading
+
 func label(text: String, size: int, color: Color) -> Label:
 	var entry := Label.new()
 	entry.text = text
@@ -334,10 +387,10 @@ func action(parent: Control, text: String, callback: Callable) -> Button:
 	button.add_theme_color_override("font_focus_color", BROWN)
 	button.add_theme_color_override("font_pressed_color", BROWN)
 	button.add_theme_color_override("font_disabled_color", CREAM)
-	button.add_theme_stylebox_override("normal", style(GOLD, 6, 10))
-	button.add_theme_stylebox_override("hover", style(Color("#ffe0a9"), 6, 10))
-	button.add_theme_stylebox_override("pressed", style(Color("#bf965d"), 6, 10))
-	button.add_theme_stylebox_override("disabled", style(Color("#30484a"), 6, 10))
+	button.add_theme_stylebox_override("normal", style(GOLD, 10, 10, BRASS))
+	button.add_theme_stylebox_override("hover", style(Color("#f5d49d"), 10, 10, BRASS))
+	button.add_theme_stylebox_override("pressed", style(Color("#c59b67"), 10, 10, BRASS))
+	button.add_theme_stylebox_override("disabled", style(Color("#263d42"), 10, 10))
 	button.pressed.connect(callback)
 	parent.add_child(button)
 	return button
@@ -353,10 +406,12 @@ func icon_action(parent: Control, icon: Texture2D, description: String, callback
 	button.icon = icon
 	button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	button.tooltip_text = description
-	button.custom_minimum_size = Vector2(53,53)
-	button.add_theme_stylebox_override("normal",style(Color("#12282bd5"),24,8,Color("#caab797f")))
-	button.add_theme_stylebox_override("hover",style(Color("#25404aee"),24,8,GOLD))
-	button.add_theme_stylebox_override("pressed",style(Color("#35575ce9"),24,8,GOLD))
+	button.custom_minimum_size = Vector2(52, 52)
+	button.expand_icon = true
+	button.add_theme_constant_override("icon_max_width", 26)
+	button.add_theme_stylebox_override("normal",style(Color("#162e33"), 18, 8, RIM))
+	button.add_theme_stylebox_override("hover",style(Color("#275052"), 18, 8, PATINA))
+	button.add_theme_stylebox_override("pressed",style(Color("#38554e"), 18, 8, GOLD))
 	return button
 
 func clear_children(parent: Node) -> void:
@@ -396,7 +451,8 @@ func refresh() -> void:
 	anchor_button.visible = game.state.boarded
 	hold_button.visible = game.state.boarded
 	var percent := boiler_percent()
-	steam_label.text = "%d%% de calor\n%s" % [percent, "Vela auxiliar" if game.fuel_seconds() <= 0.0 else ("Combustível baixo" if percent <= 18 else "Fornalha")]
+	steam_percent_label.text = "%d%%" % percent
+	steam_label.text = "Vela auxiliar" if percent == 0 else ("Combustível baixo" if percent <= 18 else "Fornalha")
 	steam_label.modulate = Color("#ffa989") if percent <= 18 else Color.WHITE
 	steam_meter.level = game.fuel_seconds() / preload("res://steam_boiler.gd").CAPACITY
 	anchor_button.set_pressed_no_signal(game.state.anchored)
@@ -415,11 +471,12 @@ func draw_clock_hands() -> void:
 
 func notice(text: String) -> void:
 	notice_label.text = text
+	notice_plate.visible = not text.is_empty()
 	notice_token += 1
 	var token := notice_token
 	get_tree().create_timer(3.4).timeout.connect(func():
 		if notice_token == token:
-			notice_label.text = "")
+			notice_plate.hide())
 
 func modal_open() -> bool:
 	return book_backdrop.visible or harbor_overlay.visible
@@ -465,23 +522,20 @@ func open_panel(kicker: String, title: String, wide: bool = false, journal: bool
 	else:
 		place(card,0.18,0.07,0.82,0.93,0,0,0,0)
 	clear_children(content)
-	var backing := Color("#513627") if journal else (Color("#442f26") if wide else PAPER)
-	card.add_theme_stylebox_override("panel", style(backing, 12, 22, Color("#9c7149")))
+	var backing := Color("#513627") if journal else (INK if wide else PAPER)
+	card.add_theme_stylebox_override("panel", panel_skin(backing, 15, 22, BRASS))
 	book_backdrop.show()
 	var header := book_header
 	clear_children(header)
 	var texts := VBoxContainer.new()
 	texts.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(texts)
-	texts.add_child(label(kicker, 13, CREAM if wide else Color("#7b5539")))
-	var heading := label(title, 29, CREAM if wide else BROWN)
-	if wide or journal:
-		var folio := SystemFont.new()
-		folio.font_names = PackedStringArray(["Noto Serif","Liberation Serif","DejaVu Serif","serif"])
-		heading.add_theme_font_override("font",folio)
-		heading.add_theme_font_size_override("font_size",32)
-	texts.add_child(heading)
-	action(header,"Voltar",close_modal)
+	texts.add_child(label(kicker, 12, PATINA if wide else Color("#795537")))
+	texts.add_child(heading_label(title, 33, CREAM if wide else BROWN))
+	if wide:
+		harbor_option(header, "Voltar", close_modal)
+	else:
+		action(header, "Voltar", close_modal)
 	(content.get_parent() as ScrollContainer).set_deferred("scroll_vertical",0)
 
 func confirm_new_game() -> void:
@@ -546,12 +600,12 @@ func show_film() -> void:
 	film_card.show()
 	clear_children(film_content)
 	film_content.add_child(label(game.film.label, 13, GOLD))
-	film_content.add_child(label(game.film.title, 26, CREAM))
+	film_content.add_child(heading_label(game.film.title, 28, CREAM))
 	paragraph(film_content,game.film.lines[game.film.line],CREAM)
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_END
 	film_content.add_child(row)
-	action(row,"Pular cena",game.advance_film.bind(true))
+	harbor_option(row, "Pular cena", game.advance_film.bind(true))
 	action(row,"Continuar" if game.film.line + 1 < game.film.lines.size() else "Voltar ao mar",game.advance_film)
 
 func close_film() -> void:
@@ -593,9 +647,13 @@ func open_chart() -> void:
 	open_panel("ARQUIPÉLAGO DO VIDRO","Carta náutica",true)
 	var chart: Control = CHART.new()
 	chart.game = game
-	chart.custom_minimum_size.y = 342
+	chart.custom_minimum_size.y = 327
 	content.add_child(chart)
-	paragraph(content,"Toque em uma ilha para marcar o rumo. As estrelas azuis indicam avistamentos.", CREAM)
+	var legend := HBoxContainer.new()
+	legend.add_theme_constant_override("separation", 20)
+	content.add_child(legend)
+	legend.add_child(label("★  Avistamentos", 15, PATINA))
+	legend.add_child(label("Toque em uma ilha para marcar o rumo.", 15, CREAM))
 
 func open_journal() -> void:
 	open_panel("CADERNO DE NAVEGAÇÃO", "Diário de bordo", false, true)
@@ -609,6 +667,8 @@ func open_journal() -> void:
 		var tab := action(book_index, caption, change_page.bind(i))
 		tab.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		tab.disabled = i == page
+		tab.add_theme_stylebox_override("normal", style(Color("#e4d0a5"), 9, 10, Color("#9d7a5088")))
+		tab.add_theme_stylebox_override("disabled", style(Color("#31514f"), 9, 10, BRASS))
 	var topic: String = PAGES[page]
 	if page == 0 and game.guide_pending("errands"):
 		topic = "errands"
@@ -715,8 +775,15 @@ func open_journal() -> void:
 					section(transmission.name,transmission.clue)
 
 func section(title: String, body: String) -> void:
-	content.add_child(label(title,21,BROWN))
-	paragraph(content,body)
+	var entry := PanelContainer.new()
+	entry.add_theme_stylebox_override("panel", style(Color("#f5e7c466"), 8, 11, Color("#94724955")))
+	content.add_child(entry)
+	var text := VBoxContainer.new()
+	entry.add_child(text)
+	var heading := heading_label(title, 22, BROWN)
+	heading.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	text.add_child(heading)
+	paragraph(text, body)
 
 func change_page(index: int) -> void:
 	if index == page or page_tween != null or not game.feature_available(PAGES[index]):
@@ -764,11 +831,13 @@ func harbor_line(parent: Container, text: String) -> void:
 
 func harbor_option(parent: Control, text: String, callback: Callable) -> Button:
 	var choice := action(parent,text,callback)
-	choice.add_theme_stylebox_override("normal",style(Color("#2a4144"),4,7,Color("#c7ad7980")))
-	choice.add_theme_stylebox_override("hover",style(Color("#36585b"),4,7,GOLD))
+	choice.add_theme_stylebox_override("normal",style(DECK, 9, 8, RIM))
+	choice.add_theme_stylebox_override("hover",style(Color("#275052"), 9, 8, PATINA))
 	choice.add_theme_color_override("font_color",CREAM)
 	choice.add_theme_color_override("font_hover_color",CREAM)
-	choice.add_theme_color_override("font_focus_color",CREAM)
+	choice.add_theme_color_override("font_focus_color", CREAM)
+	choice.add_theme_color_override("font_pressed_color", CREAM)
+	choice.add_theme_stylebox_override("pressed", style(Color("#35564e"), 9, 8, GOLD))
 	return choice
 
 func postal_journal() -> void:
