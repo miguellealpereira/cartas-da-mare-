@@ -51,7 +51,7 @@ var postal_routes: Array
 var postal_buoy: Node3D
 const INITIAL_STATE := {
 	"chapter": 0, "clock": 17.15, "wood": 0, "coal": 2, "coins": 5, "boiler_heat": 72.0, "steam_pressure": 0.65,
-	"prefer_wood": false, "steam_economy": false, "anchored": false, "collected": [], "installed": [],
+	"steam_economy": false, "anchored": false, "collected": [], "installed": [],
 	"orchard": 0, "legend": 0, "heard": [], "sighted": {}, "target": "mail", "intro": false,
 	"weather": 0.0, "storm_target": 0.0, "weather_timer": 0.0, "front_bearing": null, "panorama": false, "boarded": false,
 	"sighting_places": {}, "ceramics": 0, "bells": 0, "found_relics": [],
@@ -713,7 +713,7 @@ func build_chimney() -> void:
 	float_body.add_child(chimney_smoke)
 
 func fuel_seconds() -> float:
-	return BOILER.stock_seconds(state)
+	return state.boiler_heat
 
 func toggle_anchor() -> void:
 	if title_open or not state.boarded or hud.modal_open():
@@ -726,11 +726,14 @@ func toggle_anchor() -> void:
 	hud.refresh()
 	save_game()
 
-func switch_steam_setting(economy: bool) -> void:
-	if economy:
-		state.steam_economy = not state.steam_economy
-	else:
-		state.prefer_wood = not state.prefer_wood
+func stoke_boiler(fuel: String) -> bool:
+	if not state.boarded or not BOILER.stoke(state, fuel):
+		return false
+	save_game()
+	return true
+
+func switch_steam_setting() -> void:
+	state.steam_economy = not state.steam_economy
 	save_game()
 
 func buy_fuel(index: int, wood: bool) -> bool:
@@ -1183,7 +1186,7 @@ func _physics_process(delta: float) -> void:
 		speed = 0.0
 		hull_turn_rate = 0.0
 		water_drift_velocity = Vector3.ZERO
-	emergency_canvas.visible = state.boarded and not title_open and not state.anchored and fuel_seconds() <= 0.5
+	emergency_canvas.visible = state.boarded and not title_open and not state.anchored and fuel_seconds() <= 0.0
 	chimney_smoke.emitting = state.boarded and not title_open and absf(speed) > 0.7 \
 		and state.boiler_heat > 0.0 and not on_emergency_sail
 	var direction := forward(heading)

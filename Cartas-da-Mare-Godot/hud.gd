@@ -55,7 +55,8 @@ var play_button: Button
 var film_content: VBoxContainer
 var clock_label: Label
 var steam_button: Button
-var steam_meter: ProgressBar
+var steam_meter: Control
+var hold_button: Button
 var steam_label: Label
 var anchor_button: Button
 var clock_dial: TextureRect
@@ -129,20 +130,18 @@ func _ready() -> void:
 	helm_icon.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	release_helm()
 
-	steam_button = harbor_option(navigation, "", open_steam_panel)
-	steam_button.tooltip_text = "Abrir caldeira"
-	place(steam_button, 0, 0, 0, 0, 22, 68, 184, 116)
-	steam_label = label("Vapor", 13, CREAM)
-	steam_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	steam_button.add_child(steam_label)
-	place(steam_label, 0, 0, 1, 0, 10, 5, -10, 24)
-	steam_meter = ProgressBar.new()
-	steam_meter.show_percentage = false
+	steam_button = harbor_option(navigation, "", open_cargo_hold)
+	steam_button.tooltip_text = "Combustível na fornalha"
+	place(steam_button, 0, 0, 0, 0, 22, 68, 206, 141)
+	steam_meter = preload("res://boiler_gauge.gd").new()
 	steam_meter.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	steam_meter.add_theme_stylebox_override("background", style(Color("#0e2128"), 4, 0, Color("#a48c6d")))
-	steam_meter.add_theme_stylebox_override("fill", style(Color("#d9a865"), 4, 0))
 	steam_button.add_child(steam_meter)
-	place(steam_meter, 0, 0, 1, 1, 10, 27, -10, -10)
+	place(steam_meter, 0, 0, 0, 0, 4, 5, 67, 68)
+	steam_label = label("", 15, CREAM)
+	steam_button.add_child(steam_label)
+	place(steam_label, 0, 0, 1, 1, 72, 14, -5, -5)
+	hold_button = icon_action(navigation, preload("res://art/icon-hold.svg"), "Abrir porão", open_cargo_hold)
+	place(hold_button, 0, 0, 0, 0, 22, 151, 78, 207)
 
 	anchor_button = icon_action(navigation, preload("res://art/icon-anchor.svg"), "Baixar âncora", game.toggle_anchor)
 	anchor_button.toggle_mode = true
@@ -395,9 +394,11 @@ func refresh() -> void:
 		clock_label.text += "\nFrente chegando"
 	steam_button.visible = game.state.boarded
 	anchor_button.visible = game.state.boarded
-	var emergency: bool = game.fuel_seconds() <= 0.5
-	steam_label.text = "Vela auxiliar" if emergency else "Vapor"
-	steam_meter.value = 0.0 if emergency else game.state.steam_pressure * 100.0
+	hold_button.visible = game.state.boarded
+	var percent := boiler_percent()
+	steam_label.text = "%d%% de calor\n%s" % [percent, "Vela auxiliar" if game.fuel_seconds() <= 0.0 else ("Combustível baixo" if percent <= 18 else "Fornalha")]
+	steam_label.modulate = Color("#ffa989") if percent <= 18 else Color.WHITE
+	steam_meter.level = game.fuel_seconds() / preload("res://steam_boiler.gd").CAPACITY
 	anchor_button.set_pressed_no_signal(game.state.anchored)
 	anchor_button.tooltip_text = "Recolher âncora" if game.state.anchored else "Baixar âncora"
 	var action_data: Dictionary = game.nearby()
@@ -800,18 +801,22 @@ func open_port(index: int) -> void:
 		harbor_option(harbor_content,npc.name+" · "+npc.role,talk_to.bind(index,i))
 	harbor_option(harbor_content,"Descansar até amanhecer",game.rest)
 
-func open_steam_panel() -> void:
-	open_panel("MÁQUINAS", "Caldeira do vapor")
-	section("Pressão · %d%%" % roundi(game.state.steam_pressure * 100.0),
-		"Lenha %d · Carvão %d · Moedas %d" % [game.state.wood, game.state.coal, game.state.coins])
-	paragraph(content, "O carvão dura quase o dobro da lenha. A caldeira usa o combustível preferido primeiro e passa para o outro quando ele acaba. A lenha também serve para melhorias no estaleiro.")
-	action(content, "Prioridade: lenha" if game.state.prefer_wood else "Prioridade: carvão", change_steam_setting.bind(false))
-	action(content, "Modo econômico: ligado" if game.state.steam_economy else "Modo econômico: desligado", change_steam_setting.bind(true))
-	paragraph(content, "O modo econômico reduz a velocidade e o consumo. Sem combustível, a vela auxiliar leva você de volta ao cais. Baixe a âncora para descansar sem derivar.")
+func boiler_percent() -> int:
+	return ceili(game.fuel_seconds() * 100.0 / preload("res://steam_boiler.gd").CAPACITY)
 
-func change_steam_setting(economy: bool) -> void:
-	game.switch_steam_setting(economy)
-	open_steam_panel()
+func open_cargo_hold() -> void:
+	if not game.state.boarded:
+		return
+	open_panel("BARCO A VAPOR", "Porão e fornalha", true)
+	navigation.hide()
+	var hold := preload("res://cargo_hold.gd").new()
+	hold.hud = self
+	content.add_child(hold)
+	hold.setup()
+	var economy_button := harbor_option(content, "", func(): game.switch_steam_setting())
+	var update_economy := func(): economy_button.text = "Modo econômico · " + ("Ligado" if game.state.steam_economy else "Desligado")
+	economy_button.pressed.connect(update_economy)
+	update_economy.call()
 
 func open_fuel_store(index: int) -> void:
 	stage_conversation(index, "Depósito de combustível", "Abastecimento")
@@ -1012,6 +1017,9 @@ func move_scrollbar(screen_y: float) -> void:
 		var progress := clampf((screen_y - bounds.position.y - scroll_grab) / travel, 0.0, 1.0)
 		bar.value = lerpf(bar.min_value, bar.max_value - bar.page, progress)
 
+func over_boiler_controls(point: Vector2) -> bool:
+	return steam_button.visible and (steam_button.get_global_rect().has_point(point) or hold_button.get_global_rect().has_point(point))
+
 func _input(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_cancel"):
 		go_back()
@@ -1042,7 +1050,7 @@ func _input(event: InputEvent) -> void:
 			release_helm()
 			get_viewport().set_input_as_handled()
 		elif event.pressed and event.position.y > 72 and event.position.y < layout.size.y - 86 \
-				and orbit_touch == -1 and not (steam_button.visible and steam_button.get_global_rect().has_point(event.position)):
+				and orbit_touch == -1 and not over_boiler_controls(event.position):
 			orbit_touch = event.index
 			looking = true
 		elif not event.pressed and event.index == orbit_touch:
