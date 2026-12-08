@@ -46,12 +46,16 @@ const BOAT_SCALE := 1.19
 
 var data: Dictionary
 var ports: Array
+var postal_routes: Array
+var postal_buoy: Node3D
 const INITIAL_STATE := {
 	"chapter": 0, "clock": 15.7, "wood": 0, "collected": [], "installed": [],
 	"orchard": 0, "legend": 0, "heard": [], "sighted": {}, "target": "mail", "intro": false,
 	"weather": 0.0, "storm_target": 0.0, "weather_timer": 0.0, "front_bearing": null, "panorama": false, "boarded": false,
 	"sighting_places": {}, "ceramics": 0, "bells": 0, "found_relics": [],
 	"dispatch": 0, "aurora_bag": false,
+	"postal_route": "", "postal_observed": false, "postal_delivered": [],
+	"postal_notes": [], "postal_trips": 0,
 	"guide_started": false, "known_ports": [], "known_fauna": [], "known_errands": [], "guide_seen": []
 }
 var state := INITIAL_STATE.duplicate(true)
@@ -148,6 +152,7 @@ func _ready() -> void:
 	load_graphics()
 	data = JSON.parse_string(FileAccess.get_file_as_string("res://world.json"))
 	ports = data.ports
+	postal_routes = JSON.parse_string(FileAccess.get_file_as_string("res://postal_routes.json"))
 	skull_position = at(ports[SKULL_PORT])
 	skull_bolt = SKULL_ISLAND.bolt(self)
 	for site in ports:
@@ -655,6 +660,11 @@ func swing_lamp(delta: float) -> void:
 	lamp_pivot.rotation = Vector3(lamp_angle.x, 0.0, lamp_angle.y)
 
 func build_pickups() -> void:
+	postal_buoy = Node3D.new()
+	add_child(postal_buoy)
+	MODELS.place(BUOY_MODEL, postal_buoy, Vector3(0, 0.53, 0), Vector3.ONE * 1.18)
+	add_harbor_lamp(postal_buoy, Vector3(0, 1.01, 0), 5.5, 0.78)
+	postal_buoy.hide()
 	for item in data.supplies + data.signals + data.relics + [data.dispatch_marker]:
 		var holder := Node3D.new()
 		holder.position = at(item)
@@ -1133,6 +1143,7 @@ func _physics_process(delta: float) -> void:
 		swimmer_waves.fill(Vector4.ZERO)
 		sea_material.set_shader_parameter("swimmer_waves", swimmer_waves)
 	update_dispatch_marker()
+	update_postal_buoy()
 	clock_timer += delta
 	if clock_timer > 0.09:
 		clock_timer = 0
@@ -1370,8 +1381,79 @@ func update_wildlife(delta: float, paused: bool) -> void:
 
 	sea_material.set_shader_parameter("swimmer_waves", swimmer_waves)
 
+func active_postal_route() -> Dictionary:
+	for route: Dictionary in postal_routes:
+		if route.id == state.postal_route:
+			return route
+	return {}
+
+func available_postal_routes(index: int) -> Array:
+	if state.chapter < 1 or not state.postal_route.is_empty():
+		return []
+	return postal_routes.filter(func(route): return route.origin == index and revealed_port(int(route.destination)))
+
+func postal_stop(route: Dictionary) -> Dictionary:
+	var origin: Dictionary = ports[int(route.origin)]
+	var destination: Dictionary = ports[int(route.destination)]
+	return {
+		"name": "Boia de observação",
+		"x": lerpf(origin.x, destination.x, 0.46),
+		"y": lerpf(origin.y, destination.y, 0.46)
+	}
+
+func update_postal_buoy() -> void:
+	var route := active_postal_route()
+	postal_buoy.visible = not title_open and not route.is_empty() and not state.postal_observed and not state.postal_notes.has(route.id)
+	if postal_buoy.visible:
+		postal_buoy.position = at(postal_stop(route))
+		postal_buoy.position.y = wave(postal_buoy.position) - 0.29
+		postal_buoy.rotation.z = sin(time * 1.3) * 0.12
+
+func accept_postal_route(index: int, route_id: String) -> void:
+	if dock_distance(ports[index]) >= 5.0:
+		return
+	for route: Dictionary in available_postal_routes(index):
+		if route.id == route_id:
+			state.postal_route = route.id
+			state.postal_observed = false
+			mark("postal_port")
+			hud.notice("Encomenda a bordo · " + ports[int(route.destination)].name)
+			return
+
+func abandon_postal_route() -> void:
+	if state.postal_route.is_empty():
+		return
+	state.postal_route = ""
+	state.postal_observed = false
+	mark("mail")
+
+func finish_postal_route(index: int) -> void:
+	var route := active_postal_route()
+	if route.is_empty() or index != int(route.destination) or dock_distance(ports[index]) >= 5.0:
+		return
+	var reward := 1
+	if not state.postal_delivered.has(route.id):
+		reward += 1
+		state.postal_delivered.append(route.id)
+	if state.postal_observed and not state.postal_notes.has(route.id):
+		reward += 1
+		state.postal_notes.append(route.id)
+	state.wood += reward
+	state.postal_trips += 1
+	state.postal_route = ""
+	state.postal_observed = false
+	if state.target in ["postal_port", "postal_stop"]:
+		state.target = "mail"
+	save_game()
+	hud.postal_receipt(index, route.title, reward)
+
 func waypoint() -> Dictionary:
 	var target: String = state.target
+	if target in ["postal_port", "postal_stop"]:
+		var route := active_postal_route()
+		if not route.is_empty():
+			return postal_stop(route) if target == "postal_stop" and not state.postal_observed else ports[int(route.destination)]
+		target = "mail"
 	if target == "mail":
 		if state.chapter < 4:
 			return ports[state.chapter]
@@ -1426,6 +1508,10 @@ func nearby() -> Dictionary:
 	for i in ports.size():
 		if dock_distance(ports[i]) < 5.0:
 			return {"label":"Atracar","port":i}
+	var route := active_postal_route()
+	if not route.is_empty() and not state.postal_observed and not state.postal_notes.has(route.id) \
+			and sea_dist(postal_stop(route)) < 8.0:
+		return {"label": "Registrar observação", "postal_observe": route.observation}
 	return {}
 
 func interact() -> void:
@@ -1446,6 +1532,11 @@ func interact() -> void:
 		update_dispatch_marker()
 		hud.notice("Bolsa do Aurora recolhida · Leve-a a Celina")
 		save_game()
+	elif action.has("postal_observe"):
+		state.postal_observed = true
+		state.target = "postal_port"
+		save_game()
+		hud.message("NOTA DE VIAGEM", "Boia de observação", action.postal_observe)
 	elif action.has("relic"):
 		var relic: Dictionary = action.relic
 		state.found_relics.append(relic.id)
@@ -1568,6 +1659,10 @@ func restore() -> void:
 		story_discoveries()
 		state.guide_started = true
 	state.dispatch = clampi(state.dispatch, 0, data.dispatches.size())
+	state.postal_trips = maxi(0, state.postal_trips)
+	if active_postal_route().is_empty():
+		state.postal_route = ""
+		state.postal_observed = false
 	var stored: Array = saved.boat
 	if stored.size() == 2 and LIMITS.has_point(Vector2(stored[0], stored[1])):
 		boat.position = Vector3(stored[0], 0, stored[1])

@@ -33,6 +33,7 @@ var card: PanelContainer
 var content: VBoxContainer
 var harbor_overlay: Control
 var harbor_content: VBoxContainer
+var postal_art: TextureRect
 var harbor_name: Label
 var harbor_location: Label
 var harbor_scroll: ScrollContainer
@@ -176,6 +177,14 @@ func _ready() -> void:
 	harbor_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	layout.add_child(harbor_overlay)
 	harbor_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	postal_art = TextureRect.new()
+	postal_art.texture = preload("res://art/rotas-do-correio.webp")
+	postal_art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	postal_art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	postal_art.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	harbor_overlay.add_child(postal_art)
+	place(postal_art, 0.035, 0.22, 0.465, 0.88, 0, 0, 0, 0)
+	postal_art.hide()
 	var moored := action(harbor_overlay,"Voltar ao barco",close_modal)
 	place(moored,1,0,1,0,-190,19,-20,65)
 	moored.add_theme_stylebox_override("normal",style(Color("#0f2024df"),6,10,Color("#c2ac7c80")))
@@ -592,6 +601,8 @@ func open_journal() -> void:
 				for i in int(game.state.dispatch):
 					var completed: Dictionary = game.data.dispatches[i]
 					section(completed.title, "Entrega registrada · " + game.ports[completed.port].name)
+			if game.state.chapter >= 1:
+				postal_journal()
 			if game.state.known_errands.has("orchard"):
 				var orchard: int = game.state.orchard
 				section("Uma muda para Iara", ["Amália tem um pedido na Ilha do Pomar.","Leve a muda ao Porto da Linha.","Iara plantou a laranjeira."][orchard])
@@ -702,6 +713,7 @@ func stage_conversation(index: int, name: String, role: String, resident: String
 	book_backdrop.hide()
 	navigation.hide()
 	harbor_overlay.show()
+	postal_art.hide()
 	clear_children(harbor_content)
 	harbor_location.text = ("CAIS · " if role.is_empty() else role.to_upper()+" · ")+game.ports[index].name
 	harbor_name.text = name
@@ -720,14 +732,56 @@ func harbor_option(parent: Control, text: String, callback: Callable) -> Button:
 	choice.add_theme_color_override("font_focus_color",CREAM)
 	return choice
 
+func postal_journal() -> void:
+	var route: Dictionary = game.active_postal_route()
+	var trips: int = game.state.postal_trips
+	section("Rotas do Correio · %d viagens" % trips,
+		"Escolha uma encomenda ao atracar." if route.is_empty() else route.title + " · " + game.ports[int(route.destination)].name)
+	if not route.is_empty():
+		paragraph(content, route.cargo)
+		action(content, "Marcar porto de entrega", game.mark.bind("postal_port"))
+		if not game.state.postal_observed and not game.state.postal_notes.has(route.id):
+			action(content, "Marcar boia de observação", game.mark.bind("postal_stop"))
+		action(content, "Cancelar encomenda", game.abandon_postal_route)
+	for entry: Dictionary in game.postal_routes:
+		if game.state.postal_notes.has(entry.id):
+			section(entry.title, entry.observation)
+
 func open_port(index: int) -> void:
 	game.discover_from(index)
 	var site: Dictionary = game.ports[index]
+	var route: Dictionary = game.active_postal_route()
 	stage_conversation(index,"Com quem quer conversar?","")
+	if not route.is_empty() and int(route.destination) == index:
+		harbor_option(harbor_content, "Entregar · " + route.title, game.finish_postal_route.bind(index))
+	if not game.available_postal_routes(index).is_empty():
+		harbor_option(harbor_content, "Escolher uma encomenda", show_postal_board.bind(index))
 	for i in site.people.size():
 		var npc: Dictionary = site.people[i]
 		harbor_option(harbor_content,npc.name+" · "+npc.role,talk_to.bind(index,i))
 	harbor_option(harbor_content,"Descansar até amanhecer",game.rest)
+
+func show_postal_board(index: int) -> void:
+	stage_conversation(index, "Rotas do Correio", "Quadro de encomendas")
+	postal_art.show()
+	harbor_line(harbor_content, "Escolha uma encomenda. A primeira anotação na boia rende uma tábua extra.")
+	for route: Dictionary in game.available_postal_routes(index):
+		var destination: Dictionary = game.ports[int(route.destination)]
+		var length_m := roundi(game.at(game.ports[index]).distance_to(game.at(destination)))
+		var reward := 1 if game.state.postal_delivered.has(route.id) else 2
+		harbor_line(harbor_content, route.title + "\n" + route.cargo)
+		var label_text := "%s · %d m · %d madeira" % [destination.name, length_m, reward]
+		harbor_option(harbor_content, label_text, game.accept_postal_route.bind(index, route.id))
+	harbor_option(harbor_content, "Voltar ao cais", open_port.bind(index))
+
+func postal_receipt(index: int, title: String, reward: int) -> void:
+	var recipient: Dictionary = game.ports[index].people[0]
+	stage_conversation(index, "Entrega registrada", recipient.role, recipient.id)
+	harbor_line(harbor_content, "%s recebeu a encomenda «%s»." % [recipient.name, title])
+	harbor_line(harbor_content, "+%d madeira para o barco · %d viagens concluídas" % [reward, game.state.postal_trips])
+	if not game.available_postal_routes(index).is_empty():
+		harbor_option(harbor_content, "Escolher a próxima encomenda", show_postal_board.bind(index))
+	harbor_option(harbor_content, "Voltar ao cais", open_port.bind(index))
 
 func talk_to(index: int, person: int) -> void:
 	var site: Dictionary = game.ports[index]

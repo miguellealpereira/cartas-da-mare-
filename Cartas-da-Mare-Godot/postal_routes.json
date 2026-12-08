@@ -1,0 +1,114 @@
+[
+  {
+    "id": "retalhos",
+    "origin": 0,
+    "destination": 4,
+    "title": "Retalhos para as velas",
+    "cargo": "Iara separou pano grosso para remendar as velas da Agulha.",
+    "observation": "As primeiras velas da doca eram feitas de retalhos de vestidos."
+  },
+  {
+    "id": "linha",
+    "origin": 4,
+    "destination": 0,
+    "title": "Uma caixa de linhas",
+    "cargo": "Rui encontrou linhas resistentes a sal. Iara pode aproveitar a caixa.",
+    "observation": "Aqui as marés se cruzam. Rui costumava parar o barco para ouvir a água nos dois bordos."
+  },
+  {
+    "id": "gabarito",
+    "origin": 0,
+    "destination": 1,
+    "title": "O gabarito de Bento",
+    "cargo": "Iara desenhou o molde de uma vela pequena para o estaleiro.",
+    "observation": "Os antigos mestres mediam as rajadas pela inclinação dos mastros ao longe."
+  },
+  {
+    "id": "tabuas",
+    "origin": 1,
+    "destination": 0,
+    "title": "Sobras do estaleiro",
+    "cargo": "Bento separou uma tábua clara para consertar a mesa de Iara.",
+    "observation": "Nesta água límpida ainda dá para ver os mourões do cais antigo."
+  },
+  {
+    "id": "mecha",
+    "origin": 1,
+    "destination": 2,
+    "title": "Mechas novas",
+    "cargo": "Dalva terminou uma caixa de mechas para a Casa das Lanternas.",
+    "observation": "O brilho das lamparinas aqui costuma mudar de dourado para verde."
+  },
+  {
+    "id": "oleo",
+    "origin": 2,
+    "destination": 3,
+    "title": "Óleo para a vigília",
+    "cargo": "Lídia guardou uma lata de óleo para a próxima ronda do farol.",
+    "observation": "Dois lampejos seguidos avisavam aos pescadores que a neblina ia fechar."
+  },
+  {
+    "id": "ferragens",
+    "origin": 3,
+    "destination": 1,
+    "title": "Ferragens da lente",
+    "cargo": "Leve as peças gastas do farol para Bento examinar.",
+    "observation": "Em dia limpo, as pedras abaixo da proa lembram cacos de vidro."
+  },
+  {
+    "id": "receita",
+    "origin": 3,
+    "destination": 5,
+    "title": "A receita da vigia",
+    "cargo": "Lídia mandou ao Pomar a receita antiga de cascas cristalizadas.",
+    "observation": "O vento de leste traz um cheiro doce quando as árvores estão em flor."
+  },
+  {
+    "id": "cesta",
+    "origin": 5,
+    "destination": 0,
+    "title": "Maçãs embrulhadas",
+    "cargo": "Amália escolheu as melhores maçãs da primeira colheita para Iara.",
+    "observation": "Há um baixio em que as gaivotas pousam em fila, de frente para o vento."
+  },
+  {
+    "id": "compota",
+    "origin": 5,
+    "destination": 6,
+    "title": "Uma compota para Celina",
+    "cargo": "Amália preparou um pote de compota para a estação de rádio.",
+    "observation": "O pessoal do rádio chama este trecho de Mar Mudo: o chiado some por um instante."
+  },
+  {
+    "id": "moldes",
+    "origin": 6,
+    "destination": 7,
+    "title": "Moldes de argila",
+    "cargo": "Mara pediu os desenhos de um isolador antigo que Celina guardou.",
+    "observation": "Depois da chuva, a corrente traz filetes de argila cor de cobre."
+  },
+  {
+    "id": "azulejos",
+    "origin": 7,
+    "destination": 8,
+    "title": "Azulejos para os sinos",
+    "cargo": "Mara fez uma pequena placa para identificar o caminho da torre.",
+    "observation": "Os sinos chegam nítidos de um lado e abafados do outro por causa do relevo."
+  },
+  {
+    "id": "fitas",
+    "origin": 8,
+    "destination": 6,
+    "title": "O toque gravado",
+    "cargo": "Nilo gravou a sequência do sino para Celina guardar no arquivo.",
+    "observation": "Contam que um toque curto significava que todos os barcos tinham voltado."
+  },
+  {
+    "id": "bobina",
+    "origin": 6,
+    "destination": 2,
+    "title": "A bobina reserva",
+    "cargo": "Celina separou uma bobina de cobre para a oficina das lanternas.",
+    "observation": "O alinhamento de duas ilhas servia de rumo antes de haver luzes."
+  }
+]
