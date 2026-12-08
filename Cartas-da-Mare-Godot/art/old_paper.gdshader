@@ -31,7 +31,12 @@ void fragment() {
 	float wear = 1.0 - smoothstep(0.0, chart ? 0.065 : 0.038, edge);
 	float crease = 1.0 - smoothstep(0.0, 0.025, abs(uv.x - (chart ? 0.51 : 0.257)));
 	vec3 page = mix(vec3(0.97, 0.86, 0.64), vec3(0.76, 0.54, 0.34), min(0.90,
-		stains * (chart ? 0.55 : 0.30) + wear * 0.75 + crease * (chart ? 0.21 : 0.44)));
-	page *= 0.83 + fibers * 0.17 + mottling * 0.04;
+		stains * (chart ? 0.30 : 0.13) + wear * 0.52 + crease * (chart ? 0.12 : 0.23)));
+	float line = 1.0 - smoothstep(0.025, 0.060, abs(fract(uv.y * 24.0) - 0.5));
+	float margin = smoothstep(0.30, 0.305, uv.x) * smoothstep(0.067, 0.17, uv.y);
+	if (!chart) {
+		page = mix(page, vec3(0.48, 0.44, 0.35), line * margin * 0.20);
+	}
+	page *= 0.89 + fibers * 0.11 + mottling * 0.03;
 	COLOR = vec4(page, smoothstep(0.0, 0.003, edge));
 }

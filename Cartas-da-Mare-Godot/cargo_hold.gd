@@ -35,12 +35,14 @@ func setup() -> void:
 		tile.add_theme_constant_override("icon_max_width", 42)
 		tile.add_theme_constant_override("h_separation", 13)
 		tile.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		tile.add_theme_stylebox_override("disabled", hud.style(Color("#13272c"), 9, 12, hud.RIM))
+		tile.add_theme_stylebox_override("normal", hud.printed_skin(hud.PLAQUE, 12))
+		tile.add_theme_stylebox_override("hover", hud.printed_skin(hud.PLAQUE, 12, Color("#aab698")))
+		tile.add_theme_stylebox_override("disabled", hud.printed_skin(hud.PLAQUE, 12, Color("#a8a498")))
 		slots[key] = tile
 	fire = hud.harbor_option(bench, "Fornalha", stoke)
 	fire.custom_minimum_size = Vector2(196, 160)
 	fire.add_theme_font_size_override("font_size", 20)
-	fire.add_theme_stylebox_override("normal", hud.panel_skin(Color("#372820"), 13, 14, Color("#bd835a")))
+	fire.add_theme_stylebox_override("normal", hud.printed_skin(hud.PLAQUE, 14, Color("#dba488")))
 	fire.add_theme_stylebox_override("hover", hud.style(Color("#59382a"), 13, 14, Color("#f0aa66")))
 	fire.icon = FIRE
 	fire.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER

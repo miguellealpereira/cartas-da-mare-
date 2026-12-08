@@ -1,13 +1,22 @@
 extends CanvasLayer
 
-const INK = Color("#0c2027")
-const DECK = Color("#132e35")
-const PATINA = Color("#79b1aa")
+const INK = Color("#262c28")
+const PLAQUE = preload("res://art/ink-plaque.svg")
+const TICKET = preload("res://art/paper-ticket.svg")
+const POSTMARK = preload("res://art/postal-lighthouse.svg")
+const SPECIMEN_ART = {
+	"whale": preload("res://art/journal-whale.svg"),
+	"phoenix": preload("res://art/journal-phoenix.svg"),
+	"manta": preload("res://art/journal-manta.svg"),
+}
+const RUST = Color("#8f4e41")
+const DECK = Color("#313c35")
+const PATINA = Color("#aebca0")
 const BRASS = Color("#ae8b59")
 const RIM = Color("#ae8b5980")
-const GOLD = Color("#e4be83")
+const GOLD = Color("#d7b486")
 const CREAM = Color("#f5e8d0")
-const PAPER = Color("#eee0c3")
+const PAPER = Color("#decba4")
 const BROWN = Color("#3d2c24")
 const CHART = preload("res://chart.gd")
 const PAPER_SHADER = preload("res://art/old_paper.gdshader")
@@ -95,26 +104,26 @@ func _ready() -> void:
 	navigation.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
 	var toolbar := PanelContainer.new()
-	toolbar.add_theme_stylebox_override("panel", style(Color("#0c2027e8"), 22, 5, RIM))
+	toolbar.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
 	navigation.add_child(toolbar)
 	place(toolbar, 1, 0, 1, 0, -250, 14, -16, 76)
 	var tools := HBoxContainer.new()
 	tools.alignment = BoxContainer.ALIGNMENT_END
-	tools.add_theme_constant_override("separation", 4)
+	tools.add_theme_constant_override("separation", 6)
 	toolbar.add_child(tools)
 	view_button = icon_action(tools,preload("res://art/icon-camera.svg"),"Câmera panorâmica",game.toggle_panorama)
 	diary_button = icon_action(tools,preload("res://art/icon-diary.svg"),"Diário de bordo",use_journal)
 	map_button = icon_action(tools,preload("res://art/icon-chart.svg"),"Carta náutica",use_map)
 	icon_action(tools,preload("res://art/icon-settings.svg"),"Opções",open_options)
 
-	var route_plate := hud_plate(0.5, 0, -187, 15, 187, 54, 15)
-	route_label = label("", 17, CREAM)
+	var route_plate := hud_plate(0.5, 0, -171, 13, 171, 59)
+	route_label = heading_label("", 18, CREAM)
 	route_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	route_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	route_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	route_plate.add_child(route_label)
 	place(route_label, 0, 0, 1, 1, 12, 0, -12, 0)
-	hud_plate(0, 0, 16, 14, 199, 71, 15)
+	hud_plate(0, 0, 16, 13, 199, 73)
 	clock_dial = TextureRect.new()
 	clock_dial.texture = preload("res://art/icon-clock.svg")
 	clock_dial.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
@@ -127,13 +136,13 @@ func _ready() -> void:
 	place(clock_label,0,0,0,0,67,20,195,70)
 
 	wheel = Panel.new()
-	wheel.add_theme_stylebox_override("panel", style(Color("#10282edc"), 90, 0, RIM))
+	wheel.add_theme_stylebox_override("panel", style(Color("#262c28ec"), 90, 0, RIM))
 	wheel.draw.connect(draw_helm_ring)
 	wheel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	navigation.add_child(wheel)
 	place(wheel, 0, 1, 0, 1, 25, -139, 145, -19)
 	knob = Panel.new()
-	knob.add_theme_stylebox_override("panel", style(Color("#1e3b40"), 30, 0, BRASS))
+	knob.add_theme_stylebox_override("panel", style(Color("#594a39"), 30, 0, BRASS))
 	knob.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	wheel.add_child(knob)
 	knob.size = Vector2(54, 54)
@@ -143,11 +152,13 @@ func _ready() -> void:
 	helm_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	helm_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	knob.add_child(helm_icon)
-	place(helm_icon, 0, 0, 1, 1, 6, 6, -6, -6)
+	place(helm_icon, 0, 0, 1, 1, 3, 3, -3, -3)
 	release_helm()
 
 	steam_button = harbor_option(navigation, "", open_cargo_hold)
 	steam_button.tooltip_text = "Combustível na fornalha"
+	steam_button.add_theme_stylebox_override("normal", printed_skin(PLAQUE, 6))
+	steam_button.add_theme_stylebox_override("hover", printed_skin(PLAQUE, 6, Color("#c3ccb9")))
 	place(steam_button, 0, 0, 0, 0, 16, 80, 199, 149)
 	steam_meter = preload("res://boiler_gauge.gd").new()
 	steam_meter.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -160,6 +171,7 @@ func _ready() -> void:
 	steam_button.add_child(steam_label)
 	place(steam_label, 0, 0, 1, 1, 72, 36, -5, -5)
 	hold_button = harbor_option(navigation, "Porão", open_cargo_hold)
+	hold_button.add_theme_stylebox_override("normal", printed_skin(PLAQUE, 8))
 	hold_button.icon = preload("res://art/icon-hold.svg")
 	hold_button.expand_icon = true
 	hold_button.add_theme_constant_override("icon_max_width", 25)
@@ -171,9 +183,9 @@ func _ready() -> void:
 	place(anchor_button, 0, 1, 0, 1, 158, -75, 214, -19)
 	dock_button = action(navigation, "", game.interact)
 	place(dock_button, 1, 1, 1, 1, -218, -77, -20, -20)
-	notice_plate = hud_plate(0.5, 0, -224, 67, 224, 109, 12)
+	notice_plate = hud_plate(0.5, 0, -224, 67, 224, 109)
 	notice_plate.hide()
-	notice_label = label("", 16, CREAM)
+	notice_label = heading_label("", 17, CREAM)
 	notice_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	notice_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	notice_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -247,7 +259,7 @@ func _ready() -> void:
 	moored.add_theme_color_override("font_color",CREAM)
 	moored.add_theme_color_override("font_focus_color",CREAM)
 	harbor_transcript = PanelContainer.new()
-	harbor_transcript.add_theme_stylebox_override("panel",panel_skin(Color("#0c2027f7"), 15, 18, RIM))
+	harbor_transcript.add_theme_stylebox_override("panel", printed_skin(PLAQUE, 18))
 	harbor_overlay.add_child(harbor_transcript)
 	place(harbor_transcript,0.50,1,0.975,1,0,-276,0,-18)
 	var stack := VBoxContainer.new()
@@ -269,7 +281,7 @@ func _ready() -> void:
 	harbor_overlay.hide()
 
 	film_card = PanelContainer.new()
-	film_card.add_theme_stylebox_override("panel", panel_skin(Color("#0c2027f5"), 14, 17, RIM))
+	film_card.add_theme_stylebox_override("panel", printed_skin(PLAQUE, 18))
 	layout.add_child(film_card)
 	place(film_card, 0.17, 1, 0.83, 1, 0, -197, 0, -18)
 	film_content = VBoxContainer.new()
@@ -306,12 +318,12 @@ func title_action(parent: Control, text: String, callback: Callable, width: floa
 	var button := action(parent, text, callback)
 	button.custom_minimum_size = Vector2(width, 52)
 	button.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	button.add_theme_stylebox_override("normal", style(Color("#19283bba"), 5, 12, Color("#c8ab80")))
-	button.add_theme_stylebox_override("hover", style(Color("#31445be3"), 5, 12, Color("#ffe5ad")))
-	button.add_theme_stylebox_override("pressed", style(Color("#a78053"), 5, 12, Color("#ffe5ad")))
-	button.add_theme_color_override("font_color", CREAM)
-	button.add_theme_color_override("font_focus_color", CREAM)
-	button.add_theme_color_override("font_hover_color", CREAM)
+	button.add_theme_stylebox_override("normal", printed_skin(TICKET if width >= 108 else PLAQUE, 11))
+	button.add_theme_stylebox_override("hover", printed_skin(TICKET, 11, Color("#efc88d")))
+	button.add_theme_stylebox_override("pressed", printed_skin(TICKET, 11, Color("#cbbfa3")))
+	button.add_theme_color_override("font_color", BROWN if width >= 108 else CREAM)
+	button.add_theme_color_override("font_focus_color", BROWN if width >= 108 else CREAM)
+	button.add_theme_color_override("font_hover_color", BROWN)
 	button.add_theme_color_override("font_pressed_color", Color("#0d1722"))
 	return button
 
@@ -342,10 +354,19 @@ func panel_skin(fill: Color, corner: int, pad: float, border: Color) -> StyleBox
 	skin.shadow_offset = Vector2(0, 4)
 	return skin
 
-func hud_plate(anchor_x: float, anchor_y: float, x1: float, y1: float, x2: float, y2: float, radius: int) -> Panel:
+func printed_skin(texture: Texture2D, padding: float, tint: Color = Color.WHITE) -> StyleBoxTexture:
+	var skin := StyleBoxTexture.new()
+	skin.texture = texture
+	skin.modulate_color = tint
+	for side in [SIDE_LEFT, SIDE_RIGHT, SIDE_TOP, SIDE_BOTTOM]:
+		skin.set_texture_margin(side, 15)
+		skin.set_content_margin(side, padding)
+	return skin
+
+func hud_plate(anchor_x: float, anchor_y: float, x1: float, y1: float, x2: float, y2: float) -> Panel:
 	var plate := Panel.new()
 	plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	plate.add_theme_stylebox_override("panel", panel_skin(Color("#0c2027e8"), radius, 0, RIM))
+	plate.add_theme_stylebox_override("panel", printed_skin(PLAQUE, 0))
 	navigation.add_child(plate)
 	place(plate, anchor_x, anchor_y, anchor_x, anchor_y, x1, y1, x2, y2)
 	return plate
@@ -353,7 +374,12 @@ func hud_plate(anchor_x: float, anchor_y: float, x1: float, y1: float, x2: float
 func draw_helm_ring() -> void:
 	var center := wheel.size * 0.5
 	var radius := center.x
-	wheel.draw_arc(center, radius - 10, 0, TAU, 64, RIM, 1.0, true)
+	wheel.draw_arc(center, radius - 5, 0, TAU, 64, Color("#ac906a"), 2, true)
+	wheel.draw_arc(center, radius - 14, 0, TAU, 64, RIM, 1.0, true)
+	for i in 4:
+		var axis := Vector2.UP.rotated(TAU * i / 4.0)
+		var bolt := center + axis * (radius - 9)
+		wheel.draw_circle(bolt, 2, Color("#d6b489"), true, -1, true)
 	for i in 16:
 		var direction := Vector2.UP.rotated(TAU * i / 16.0)
 		var inner := radius - (17 if i % 4 == 0 else 13)
@@ -387,9 +413,9 @@ func action(parent: Control, text: String, callback: Callable) -> Button:
 	button.add_theme_color_override("font_focus_color", BROWN)
 	button.add_theme_color_override("font_pressed_color", BROWN)
 	button.add_theme_color_override("font_disabled_color", CREAM)
-	button.add_theme_stylebox_override("normal", style(GOLD, 10, 10, BRASS))
-	button.add_theme_stylebox_override("hover", style(Color("#f5d49d"), 10, 10, BRASS))
-	button.add_theme_stylebox_override("pressed", style(Color("#c59b67"), 10, 10, BRASS))
+	button.add_theme_stylebox_override("normal", printed_skin(TICKET, 10))
+	button.add_theme_stylebox_override("hover", printed_skin(TICKET, 10, Color("#ffdf9d")))
+	button.add_theme_stylebox_override("pressed", printed_skin(TICKET, 10, Color("#d3b58d")))
 	button.add_theme_stylebox_override("disabled", style(Color("#263d42"), 10, 10))
 	button.pressed.connect(callback)
 	parent.add_child(button)
@@ -405,13 +431,14 @@ func icon_action(parent: Control, icon: Texture2D, description: String, callback
 	var button := action(parent,"",callback)
 	button.icon = icon
 	button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	button.add_theme_color_override("icon_pressed_color", Color("#30231e"))
 	button.tooltip_text = description
 	button.custom_minimum_size = Vector2(52, 52)
 	button.expand_icon = true
 	button.add_theme_constant_override("icon_max_width", 26)
-	button.add_theme_stylebox_override("normal",style(Color("#162e33"), 18, 8, RIM))
-	button.add_theme_stylebox_override("hover",style(Color("#275052"), 18, 8, PATINA))
-	button.add_theme_stylebox_override("pressed",style(Color("#38554e"), 18, 8, GOLD))
+	button.add_theme_stylebox_override("normal",printed_skin(PLAQUE, 8))
+	button.add_theme_stylebox_override("hover",printed_skin(PLAQUE, 8, Color("#c5d8be")))
+	button.add_theme_stylebox_override("pressed",printed_skin(TICKET, 8, Color("#a8846b")))
 	return button
 
 func clear_children(parent: Node) -> void:
@@ -511,7 +538,8 @@ func open_panel(kicker: String, title: String, wide: bool = false, journal: bool
 	if harbor_overlay.visible:
 		close_modal()
 	stop_controls()
-	book_paper.visible = journal
+	navigation.hide()
+	book_paper.visible = journal or not wide
 	book_index.visible = journal
 	for edge in ["left", "top", "right", "bottom"]:
 		book_inset.add_theme_constant_override("margin_" + edge, 14 if journal else 0)
@@ -523,7 +551,7 @@ func open_panel(kicker: String, title: String, wide: bool = false, journal: bool
 		place(card,0.18,0.07,0.82,0.93,0,0,0,0)
 	clear_children(content)
 	var backing := Color("#513627") if journal else (INK if wide else PAPER)
-	card.add_theme_stylebox_override("panel", panel_skin(backing, 15, 22, BRASS))
+	card.add_theme_stylebox_override("panel", panel_skin(backing, 5, 22, BRASS) if journal else (printed_skin(PLAQUE, 22) if wide else printed_skin(TICKET, 22)))
 	book_backdrop.show()
 	var header := book_header
 	clear_children(header)
@@ -667,8 +695,9 @@ func open_journal() -> void:
 		var tab := action(book_index, caption, change_page.bind(i))
 		tab.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		tab.disabled = i == page
-		tab.add_theme_stylebox_override("normal", style(Color("#e4d0a5"), 9, 10, Color("#9d7a5088")))
-		tab.add_theme_stylebox_override("disabled", style(Color("#31514f"), 9, 10, BRASS))
+		tab.add_theme_stylebox_override("normal", printed_skin(TICKET, 10))
+		tab.add_theme_stylebox_override("disabled", printed_skin(PLAQUE, 10))
+	book_index.add_child(ink_illustration(POSTMARK, 79))
 	var topic: String = PAGES[page]
 	if page == 0 and game.guide_pending("errands"):
 		topic = "errands"
@@ -724,7 +753,11 @@ func open_journal() -> void:
 				return
 			species = clampi(species, 0, available.size() - 1)
 			var creature: Dictionary = available[species]
-			section("Página %d de %d · %d avistadas" % [species + 1, available.size(), game.state.sighted.size()], creature.name)
+			content.add_child(heading_label(creature.name, 29, BROWN))
+			var drawing: Texture2D = SPECIMEN_ART.get(creature.id)
+			if drawing != null:
+				content.add_child(ink_illustration(drawing, 146))
+			content.add_child(label("Página %d de %d · %d avistadas" % [species + 1, available.size(), game.state.sighted.size()], 15, RUST))
 			paragraph(content,creature.hint)
 			if game.state.sighted.has(creature.id):
 				var hour: float = game.state.sighted[creature.id]
@@ -774,16 +807,26 @@ func open_journal() -> void:
 				if game.state.heard.has(transmission.id):
 					section(transmission.name,transmission.clue)
 
+func ink_illustration(texture: Texture2D, height: float) -> TextureRect:
+	var image := TextureRect.new()
+	image.texture = texture
+	image.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	image.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	image.custom_minimum_size.y = height
+	image.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return image
+
 func section(title: String, body: String) -> void:
-	var entry := PanelContainer.new()
-	entry.add_theme_stylebox_override("panel", style(Color("#f5e7c466"), 8, 11, Color("#94724955")))
-	content.add_child(entry)
-	var text := VBoxContainer.new()
-	entry.add_child(text)
-	var heading := heading_label(title, 22, BROWN)
+	var rule := HSeparator.new()
+	var line := StyleBoxLine.new()
+	line.color = Color("#87504477")
+	line.thickness = 1
+	rule.add_theme_stylebox_override("separator", line)
+	content.add_child(rule)
+	var heading := heading_label(title, 23, RUST)
 	heading.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	text.add_child(heading)
-	paragraph(text, body)
+	content.add_child(heading)
+	paragraph(content, body)
 
 func change_page(index: int) -> void:
 	if index == page or page_tween != null or not game.feature_available(PAGES[index]):
@@ -831,13 +874,13 @@ func harbor_line(parent: Container, text: String) -> void:
 
 func harbor_option(parent: Control, text: String, callback: Callable) -> Button:
 	var choice := action(parent,text,callback)
-	choice.add_theme_stylebox_override("normal",style(DECK, 9, 8, RIM))
-	choice.add_theme_stylebox_override("hover",style(Color("#275052"), 9, 8, PATINA))
+	choice.add_theme_stylebox_override("normal",style(DECK, 4, 8, RIM))
+	choice.add_theme_stylebox_override("hover",style(Color("#56614c"), 4, 8, PATINA))
 	choice.add_theme_color_override("font_color",CREAM)
 	choice.add_theme_color_override("font_hover_color",CREAM)
 	choice.add_theme_color_override("font_focus_color", CREAM)
 	choice.add_theme_color_override("font_pressed_color", CREAM)
-	choice.add_theme_stylebox_override("pressed", style(Color("#35564e"), 9, 8, GOLD))
+	choice.add_theme_stylebox_override("pressed", style(Color("#684d3c"), 4, 8, GOLD))
 	return choice
 
 func postal_journal() -> void:
@@ -1118,7 +1161,7 @@ func _input(event: InputEvent) -> void:
 		elif (not event.pressed or event.canceled) and event.index == touch:
 			release_helm()
 			get_viewport().set_input_as_handled()
-		elif event.pressed and event.position.y > 72 and event.position.y < layout.size.y - 86 \
+		elif event.pressed and event.position.y > 78 and event.position.y < layout.size.y - 86 \
 				and orbit_touch == -1 and not over_boiler_controls(event.position):
 			orbit_touch = event.index
 			looking = true
