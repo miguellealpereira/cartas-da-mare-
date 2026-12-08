@@ -55,6 +55,8 @@ var play_button: Button
 var film_content: VBoxContainer
 var clock_label: Label
 var steam_button: Button
+var steam_meter: ProgressBar
+var steam_label: Label
 var anchor_button: Button
 var clock_dial: TextureRect
 var clock_hours := 0.0
@@ -114,17 +116,38 @@ func _ready() -> void:
 	navigation.add_child(wheel)
 	place(wheel, 0, 1, 0, 1, 25, -139, 145, -19)
 	knob = Panel.new()
-	knob.add_theme_stylebox_override("panel", style(Color("#b98958"), 90, 0, CREAM))
+	knob.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
 	knob.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	wheel.add_child(knob)
-	knob.size = Vector2(49,49)
+	knob.size = Vector2(54, 54)
+	var helm_icon := TextureRect.new()
+	helm_icon.texture = preload("res://art/icon-helm.svg")
+	helm_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	helm_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	helm_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	knob.add_child(helm_icon)
+	helm_icon.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	release_helm()
 
-	steam_button = harbor_option(navigation, "Caldeira", open_steam_panel)
-	place(steam_button, 0, 1, 0, 1, 158, -115, 335, -70)
-	anchor_button = harbor_option(navigation, "Baixar âncora", game.toggle_anchor)
-	place(anchor_button, 0, 1, 0, 1, 158, -64, 335, -19)
-	dock_button = action(navigation, "Aproxime-se", game.interact)
+	steam_button = harbor_option(navigation, "", open_steam_panel)
+	steam_button.tooltip_text = "Abrir caldeira"
+	place(steam_button, 0, 0, 0, 0, 22, 68, 184, 116)
+	steam_label = label("Vapor", 13, CREAM)
+	steam_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	steam_button.add_child(steam_label)
+	place(steam_label, 0, 0, 1, 0, 10, 5, -10, 24)
+	steam_meter = ProgressBar.new()
+	steam_meter.show_percentage = false
+	steam_meter.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	steam_meter.add_theme_stylebox_override("background", style(Color("#0e2128"), 4, 0, Color("#a48c6d")))
+	steam_meter.add_theme_stylebox_override("fill", style(Color("#d9a865"), 4, 0))
+	steam_button.add_child(steam_meter)
+	place(steam_meter, 0, 0, 1, 1, 10, 27, -10, -10)
+
+	anchor_button = icon_action(navigation, preload("res://art/icon-anchor.svg"), "Baixar âncora", game.toggle_anchor)
+	anchor_button.toggle_mode = true
+	place(anchor_button, 0, 1, 0, 1, 158, -75, 214, -19)
+	dock_button = action(navigation, "", game.interact)
 	place(dock_button, 1, 1, 1, 1, -218, -77, -20, -20)
 	notice_label = label("", 18, CREAM)
 	notice_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -372,11 +395,14 @@ func refresh() -> void:
 		clock_label.text += "\nFrente chegando"
 	steam_button.visible = game.state.boarded
 	anchor_button.visible = game.state.boarded
-	steam_button.text = "Vela auxiliar" if game.fuel_seconds() <= 0.5 else "Caldeira · %d%%" % roundi(game.state.steam_pressure * 100.0)
-	anchor_button.text = "Recolher âncora" if game.state.anchored else "Baixar âncora"
+	var emergency: bool = game.fuel_seconds() <= 0.5
+	steam_label.text = "Vela auxiliar" if emergency else "Vapor"
+	steam_meter.value = 0.0 if emergency else game.state.steam_pressure * 100.0
+	anchor_button.set_pressed_no_signal(game.state.anchored)
+	anchor_button.tooltip_text = "Recolher âncora" if game.state.anchored else "Baixar âncora"
 	var action_data: Dictionary = game.nearby()
-	dock_button.disabled = action_data.is_empty()
-	dock_button.text = action_data.get("label", "Aproxime-se")
+	dock_button.visible = not action_data.is_empty()
+	dock_button.text = action_data.get("label", "")
 
 func draw_clock_hands() -> void:
 	var center := clock_dial.size * 0.5
@@ -1015,7 +1041,8 @@ func _input(event: InputEvent) -> void:
 		elif (not event.pressed or event.canceled) and event.index == touch:
 			release_helm()
 			get_viewport().set_input_as_handled()
-		elif event.pressed and event.position.y > 72 and event.position.y < layout.size.y - 86 and orbit_touch == -1:
+		elif event.pressed and event.position.y > 72 and event.position.y < layout.size.y - 86 \
+				and orbit_touch == -1 and not (steam_button.visible and steam_button.get_global_rect().has_point(event.position)):
 			orbit_touch = event.index
 			looking = true
 		elif not event.pressed and event.index == orbit_touch:
