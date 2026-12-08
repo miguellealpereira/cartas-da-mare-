@@ -63,7 +63,16 @@ static func coast(game: Node3D, island: Node3D, index: int) -> PackedVector2Arra
 	mesh.set_smooth_group(-1)
 	band(mesh, base, shore, stone.darkened(0.25))
 	band(mesh, shore, shelf, stone.lightened(0.09))
-	band(mesh, shelf, turf, stone)
+	# An uneven seam follows the rock bedding without shifting the collision shoreline.
+	var bedding := shelf.duplicate()
+	var upper_bedding := shelf.duplicate()
+	for i in SEGMENTS:
+		var height := 0.38 + sin(i * 0.70 + index * 1.31) * 0.13
+		bedding[i] = shelf[i].lerp(turf[i], height)
+		upper_bedding[i] = shelf[i].lerp(turf[i], height + 0.12)
+	band(mesh, shelf, bedding, stone.darkened(0.075))
+	band(mesh, bedding, upper_bedding, stone.lightened(0.085))
+	band(mesh, upper_bedding, turf, stone)
 	var crest: Vector2 = RIDGES[index]
 	# Add rear relief to the terrain mesh. The central platform stays level for buildings.
 	var inner := turf.duplicate()

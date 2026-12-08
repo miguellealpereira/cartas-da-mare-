@@ -31,7 +31,10 @@ static func bow_height(offset: Vector2, direction: Vector2, strength: float, clo
 		return 0.0
 	var along := offset.dot(direction)
 	var across := offset.dot(Vector2(-direction.y, direction.x))
-	var arch := (along - 2.0 + 0.42 * across * across) * 0.48
+	var surge_phase := clock * 4.25
+	var crest_center := 1.94 + 0.46 * sin(surge_phase)
+	var crest_lift := 0.78 + 0.22 * cos(surge_phase - 0.65)
+	var arch := (along - crest_center + 0.42 * across * across) * 0.56
 	var width := across * 0.43
 	var profile := arch * arch + width * width
 	var crest_body := maxf(0.0, 1.0 - profile)
@@ -41,7 +44,8 @@ static func bow_height(offset: Vector2, direction: Vector2, strength: float, clo
 	var phase := clock * 4.8 - 2.2 * side_distance + 0.45 * along
 	var collapse := flank * (0.82 + 0.18 * sin(phase))
 	var spill_arch := (along - 1.56 + 0.24 * across * across) * 0.64
-	var spill_span := (side_distance - 1.90) * 0.95
+	var sweep_phase := surge_phase - 1.8 - 1.35 * side_distance
+	var spill_span := (side_distance - 1.98 - 0.28 * sin(sweep_phase)) * 0.95
 	var spill := maxf(0.0, 1.0 - spill_arch * spill_arch - spill_span * spill_span)
-	return strength * (1.28 * crest_body * crest_body * (1.0 - 0.84 * collapse)
+	return strength * (1.28 * crest_body * crest_body * crest_lift * (1.0 - 0.84 * collapse)
 		- 0.28 * shoulder * shoulder + 0.46 * collapse * spill * spill)

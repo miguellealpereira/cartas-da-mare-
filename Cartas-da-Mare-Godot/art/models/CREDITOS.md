@@ -1,4 +1,10 @@
-# Modelos de terceiros
+# Oficina de modelos de Cartas da Maré
+
+As 22 malhas GLB atuais, incluindo as animações da fauna, são geradas pelos scripts em `tools/`. Rode `python3 tools/build_coastal_models.py` a partir da raiz para reconstruí-las. Os materiais são gravados como cores de vértice e os personagens das conversas usam seus retratos próprios.
+
+## Créditos históricos
+
+As referências e texturas abaixo registram o acervo de versões anteriores.
 
 - **Scots Pine** (*tevy*, CC0 1.0). Versão LOD1. Uso na vegetação costeira, com escala e rotação ajustadas. [Modelo original](https://tevy.dev/models/scots-pine)
 - **Timber-Framed House** (*tevy*, CC0 1.0). Uso nas vilas, com escala e orientação ajustadas. [Modelo original](https://tevy.dev/models/timber-frame-house)

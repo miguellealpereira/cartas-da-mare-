@@ -2,7 +2,6 @@ extends Node3D
 
 const HARBOR_COLLISION = preload("res://harbor_collision.gd")
 const SKULL_ISLAND = preload("res://skull_island.gd")
-const BOAT_DECK = preload("res://boat_deck.gd")
 const NIGHT_FOG = preload("res://night_fog.gd")
 const OCEAN = preload("res://ocean_waves.gd")
 const SAVE_SYSTEM = preload("res://save_system.gd")
@@ -12,6 +11,7 @@ const SEA = preload("res://sea.gdshader")
 const SKY = preload("res://sky.gdshader")
 const BEAM_SHADER = preload("res://lighthouse_beam.gdshader")
 const HUD = preload("res://hud.gd")
+const DOCK_CRAFT = preload("res://mesh_craft.gd")
 const VOYAGE = preload("res://voyage.gd")
 const COASTAL_MODELS = preload("res://coastal_models.gd")
 const MARINE_MODELS = preload("res://marine_models.gd")
@@ -302,8 +302,19 @@ func build_dock_stage() -> void:
 		block(dock_stage,Vector3(x,2.05,0.06),Vector3(0.22,4.85,0.31),"#6f5743")
 		block(dock_stage,Vector3(x,0.42,0.07),Vector3(0.31,0.36,0.35),"#554837")
 	block(dock_stage,Vector3(0,4.36,0.02),Vector3(3.54,0.26,0.45),"#816c50")
-	var awning: MeshInstance3D = block(dock_stage,Vector3(0,4.48,-0.15),Vector3(3.8,0.12,0.93),"#4e6664")
-	awning.rotation_degrees.x = 6
+	var trim := DOCK_CRAFT.new()
+	var shingles := [Color("#416367"), Color("#547777"), Color("#4b6869")]
+	for row in 4:
+		for column in 14:
+			var x := (column - 6.5) * 0.276
+			var z := (row - 1.5) * 0.26 - 0.12
+			var y := 4.53 - z * 0.17 + sin(column * 2.9) * 0.017
+			trim.box(Vector3(x, y, z), Vector3(0.269, 0.105, 0.273), shingles[(column + row) % 3])
+	for side in [-1.0, 1.0]:
+		var brace := [Vector3(side * 1.62, 3.71, 0.12), Vector3(side * 1.27, 4.31, 0.12)]
+		trim.taper(brace, [0.067, 0.067], Color("#755747"), 4)
+		trim.box(Vector3(side * 1.61, 1.11, 0.07), Vector3(0.25, 0.14, 0.34), Color("#4b6262"))
+	DOCK_CRAFT.attach(self, dock_stage, trim.finish(), "Telhas e ferragens do cais", 0.37)
 	for n in 7:
 		block(dock_stage,Vector3(0,.71,-0.30+n*.20),Vector3(3.53,.17,.19),"#9a7853")
 	dock_art = StandardMaterial3D.new()
@@ -554,6 +565,7 @@ func build_port(port: Dictionary, index: int) -> void:
 		if port.kind != "orchard":
 			MODELS.place(BOATHOUSE_MODEL, island, Vector3(4.7, 3.0, -12.1), Vector3.ONE * 0.79, -0.19)
 	MODELS.place(JETTY_MODEL, island, Vector3(0, -0.03, 5.45), Vector3(1.58, 0.80, 1.18))
+	add_landing_steps(island)
 	harbor_collision.add_dock(Rect2(Vector2(island.position.x, island.position.z) - Vector2(1.40, 5.10) * ISLAND_SCALE, Vector2(2.80, DOCK_TIP + 5.10) * ISLAND_SCALE))
 	if port.kind != "skull":
 		block(island, Vector3(0, 3.69, -7.0), Vector3(0.16, 0.80, 0.16), "#684d38")
@@ -569,6 +581,18 @@ func build_port(port: Dictionary, index: int) -> void:
 			block(island, mark - Vector3.UP * 1.35, Vector3(0.42, 2.7, 0.42), "#655547")
 			harbor_collision.add_rock(island.to_global(mark), 0.33 * ISLAND_SCALE)
 			add_harbor_lamp(island, mark, 11.0, 2.0)
+
+func add_landing_steps(island: Node3D) -> void:
+	var walkway := DOCK_CRAFT.new()
+	var tread_colors := [Color("#82725b"), Color("#725f50"), Color("#93816a")]
+	for step in 12:
+		var y := 0.79 + step * 0.249
+		var z := 0.17 - step * 0.30
+		walkway.box(Vector3(0.03, y - 0.16, z), Vector3(2.18, 0.32, 0.41), tread_colors[step % 3])
+		for side in [-1.0, 1.0]:
+			walkway.box(Vector3(side * 1.11, y - 0.06, z),
+				Vector3(0.13, 0.20, 0.36), Color("#604f42"))
+	DOCK_CRAFT.attach(self, island, walkway.finish(), "Degraus entre o cais e a ilha", 0.68)
 
 func add_harbor_lamp(parent: Node3D, position_: Vector3, reach: float, energy: float) -> void:
 	var lamp := MODELS.place(LANTERN_MODEL, parent, position_, Vector3.ONE * 1.4)
@@ -594,8 +618,6 @@ func build_boat() -> void:
 	float_body.scale = Vector3.ONE * BOAT_SCALE
 	boat.add_child(float_body)
 	MODELS.place(FISHING_BOAT, float_body, Vector3(-0.04, -0.30, 0), Vector3(0.86, 0.78, 0.85), PI / 2.0)
-	BOAT_DECK.build(self, float_body)
-	BOAT_DECK.fasten_bow_rail(self, float_body)
 	block(float_body, Vector3(-1.37, 0.94, 0.56), Vector3(0.068, 1.28, 0.068), "#614734")
 	block(float_body, Vector3(-1.37, 1.55, 0.29), Vector3(0.068, 0.06, 0.60), "#614734")
 	lamp_pivot = Node3D.new()

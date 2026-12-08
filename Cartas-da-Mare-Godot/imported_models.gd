@@ -7,6 +7,12 @@ static func place(scene: PackedScene, parent: Node3D, position_: Vector3,
 	model.scale = scale_
 	model.rotation.y = yaw
 	parent.add_child(model, true)
+	for child in model.find_children("*", "MeshInstance3D", true, false):
+		var geometry := child as MeshInstance3D
+		for surface in geometry.mesh.get_surface_count():
+			var finish := geometry.mesh.surface_get_material(surface) as StandardMaterial3D
+			if finish != null:
+				finish.vertex_color_use_as_albedo = true
 	return model
 
 static func loop(model: Node3D, clip: String, speed: float = 1.0) -> AnimationPlayer:

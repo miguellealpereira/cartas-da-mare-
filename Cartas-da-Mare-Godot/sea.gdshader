@@ -198,7 +198,10 @@ void vertex() {
 		float along = dot(offset, heading);
 		float across = dot(offset, side);
 		// Curve the raised waterline back along both sides of the moving hull.
-		float arch = (along - 2.0 + 0.42 * across * across) * 0.48;
+		float surge_phase = clock * 4.25;
+		float crest_center = 1.94 + 0.46 * sin(surge_phase);
+		float crest_lift = 0.78 + 0.22 * cos(surge_phase - 0.65);
+		float arch = (along - crest_center + 0.42 * across * across) * 0.56;
 		float width = across * 0.43;
 		float profile = arch * arch + width * width;
 		float crest_body = max(0.0, 1.0 - profile);
@@ -214,20 +217,21 @@ void vertex() {
 		float collapse = flank * pulse;
 		vec2 collapse_slope = pulse * (6.0 * flank_u * (1.0 - flank_u) / 1.30) * side_gradient
 			+ flank * 0.18 * cos(phase) * (0.45 * heading - 2.2 * side_gradient);
+		float sweep_phase = surge_phase - 1.8 - 1.35 * side_distance;
 		float spill_arch = (along - 1.56 + 0.24 * across * across) * 0.64;
-		float spill_span = (side_distance - 1.90) * 0.95;
+		float spill_span = (side_distance - 1.98 - 0.28 * sin(sweep_phase)) * 0.95;
 		float spill = max(0.0, 1.0 - spill_arch * spill_arch - spill_span * spill_span);
-		float top = 1.28 * crest_body * crest_body;
+		float top = 1.28 * crest_body * crest_body * crest_lift;
 		float wash = 0.46 * spill * spill;
 		float retained = 1.0 - 0.84 * collapse;
 		displacement += bow_wave_strength * (top * retained - 0.28 * shoulder * shoulder + wash * collapse);
 
-		vec2 arch_slope = 0.48 * (heading + 0.84 * across * side);
+		vec2 arch_slope = 0.56 * (heading + 0.84 * across * side);
 		vec2 width_slope = 0.43 * side;
 		vec2 spill_slope = spill_arch * 0.64 * (heading + 0.48 * across * side)
-			+ spill_span * 0.95 * side_gradient;
+			+ spill_span * 0.95 * (1.0 + 0.378 * cos(sweep_phase)) * side_gradient;
 		slope += (bow_wave_strength / hull_size)
-			* (-4.0 * (1.28 * crest_body * retained - 0.1792 * shoulder) * (arch * arch_slope + width * width_slope)
+			* (-4.0 * (1.28 * crest_body * crest_lift * retained - 0.1792 * shoulder) * (arch * arch_slope + width * width_slope)
 			- 1.84 * collapse * spill * spill_slope + (wash - 0.84 * top) * collapse_slope);
 	}
 	vec3 interactions = stern_wave(sea_position) + wildlife_wave(sea_position);

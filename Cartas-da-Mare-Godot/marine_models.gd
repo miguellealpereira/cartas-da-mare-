@@ -4,10 +4,7 @@ const HUMPBACK = preload("res://art/models/humpback.glb")
 const MANTA = preload("res://art/models/manta.glb")
 const PHOENIX = preload("res://art/models/phoenix.glb")
 const MODELS = preload("res://imported_models.gd")
-const NACRE = preload("res://manta_skin.gdshader")
-const FEATHERS = preload("res://phoenix_feathers.gdshader")
 const CRAFT = preload("res://mesh_craft.gd")
-const LIGHT_SKIN = preload("res://luminous_skin.gdshader")
 
 static func rig(game: Node3D, animal: Node3D, species: String) -> void:
 	match species:
@@ -23,21 +20,14 @@ static func appendage(animal: Node3D, name: String, position: Vector3) -> Node3D
 	return joint
 
 static func whale(game: Node3D, animal: Node3D) -> void:
-	var swimmer := HUMPBACK.instantiate() as Node3D
+	var swimmer := MODELS.place(HUMPBACK, animal, Vector3(0, -1.88, 0), Vector3.ONE, PI / 2.0)
 	swimmer.name = "Jubarte"
-	swimmer.position.y = -1.88
-	swimmer.rotation.y = PI / 2.0
-	animal.add_child(swimmer)
-	var mesh := swimmer.find_child("humpback_whale", true, false) as MeshInstance3D
-	var coat := ShaderMaterial.new()
-	coat.shader = LIGHT_SKIN
-	coat.set_shader_parameter("whale_model", true)
-	mesh.material_override = coat
+	var dots := swimmer.find_child("Bioluminescencia", true, false) as MeshInstance3D
+	var coat := dots.mesh.surface_get_material(0).duplicate() as StandardMaterial3D
+	dots.material_override = coat
 	animal.set_meta("luminous_coat", coat)
-	var player := swimmer.get_node("AnimationPlayer") as AnimationPlayer
+	var player := MODELS.loop(swimmer, "swim")
 	player.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
-	player.get_animation("swim").loop_mode = Animation.LOOP_LINEAR
-	player.play("swim")
 	animal.set_meta("swim_cycle", player)
 	var mist := appendage(animal,"Breath",Vector3(4.52,1.56,0))
 	var drops := CRAFT.new()
@@ -56,12 +46,6 @@ static func whale(game: Node3D, animal: Node3D) -> void:
 
 static func manta(_game: Node3D, animal: Node3D) -> void:
 	var ray := MODELS.place(MANTA, animal, Vector3.ZERO, Vector3.ONE * 3.45, PI / 2.0)
-	var mesh := ray.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D
-	var original := mesh.mesh.surface_get_material(0) as StandardMaterial3D
-	var nacre := ShaderMaterial.new()
-	nacre.shader = NACRE
-	nacre.set_shader_parameter("skin_color", original.albedo_texture)
-	mesh.material_override = nacre
 	var player := MODELS.loop(ray, "swim", 0.82)
 	player.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
 	animal.set_meta("swim_cycle", player)
@@ -69,13 +53,9 @@ static func manta(_game: Node3D, animal: Node3D) -> void:
 static func phoenix(_game: Node3D, animal: Node3D) -> void:
 	var bird := MODELS.place(PHOENIX, animal, Vector3.ZERO, Vector3.ONE * 3.0, PI / 2.0)
 	bird.rotation.x = 0.95
-	var mesh := bird.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D
-	var original := mesh.mesh.surface_get_material(0) as StandardMaterial3D
-	var plumage := ShaderMaterial.new()
-	plumage.shader = FEATHERS
-	plumage.set_shader_parameter("plumage", original.albedo_texture)
-	mesh.material_override = plumage
-	animal.set_meta("plumage", plumage)
+	var player := MODELS.loop(bird, "wingbeat")
+	player.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
+	animal.set_meta("wing_cycle", player)
 
 static func pose(animal: Node3D, species: String, time: float, surface: float, delta: float) -> void:
 	match species:
@@ -89,8 +69,8 @@ static func pose(animal: Node3D, species: String, time: float, surface: float, d
 			var plume := clampf((fposmod(stroke, TAU) - 0.84) / 0.85, 0.0, 1.0)
 			breath.visible = plume > 0.0 and plume < 1.0
 			breath.scale = Vector3(0.1, 0.1, 0.1).lerp(Vector3(1.42, 1.1, 1.42), sin(plume * PI))
-			var coat := animal.get_meta("luminous_coat") as ShaderMaterial
-			coat.set_shader_parameter("light_pulse", 0.85 + sin(stroke * 1.7) * 0.22)
+			var coat := animal.get_meta("luminous_coat") as StandardMaterial3D
+			coat.albedo_color = Color.WHITE.lerp(Color("#6d9a9d"), 0.42 + sin(stroke * 1.7) * 0.32)
 		"manta":
 			var sweep := time * 2.18
 			animal.position.y = surface + 0.08 + sin(sweep * 0.48) * 0.55
@@ -99,9 +79,8 @@ static func pose(animal: Node3D, species: String, time: float, surface: float, d
 			ray.advance(delta)
 		"phoenix":
 			var glide := sin(time * 0.86)
-			var wingbeat := sin(time * 5.6) * lerpf(0.21, 0.68, smoothstep(-0.67, 0.8, glide))
 			animal.position.y = 4.1 + glide * 0.83
 			animal.rotation.x = -0.17 + sin(time * 0.41) * 0.10
 			animal.rotation.z = cos(time * 0.86) * 0.11
-			var plumage := animal.get_meta("plumage") as ShaderMaterial
-			plumage.set_shader_parameter("wingbeat", wingbeat)
+			var wings := animal.get_meta("wing_cycle") as AnimationPlayer
+			wings.advance(delta * lerpf(0.48, 1.18, smoothstep(-0.67, 0.8, glide)))
