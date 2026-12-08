@@ -33,6 +33,7 @@ var card: PanelContainer
 var content: VBoxContainer
 var harbor_overlay: Control
 var harbor_content: VBoxContainer
+var harbor_transcript: PanelContainer
 var postal_art: TextureRect
 var harbor_name: Label
 var harbor_location: Label
@@ -190,13 +191,13 @@ func _ready() -> void:
 	moored.add_theme_stylebox_override("normal",style(Color("#0f2024df"),6,10,Color("#c2ac7c80")))
 	moored.add_theme_color_override("font_color",CREAM)
 	moored.add_theme_color_override("font_focus_color",CREAM)
-	var transcript := PanelContainer.new()
-	transcript.add_theme_stylebox_override("panel",style(Color("#101b21ee"),7,16,Color("#b996626a")))
-	harbor_overlay.add_child(transcript)
-	place(transcript,0.50,1,0.975,1,0,-276,0,-18)
+	harbor_transcript = PanelContainer.new()
+	harbor_transcript.add_theme_stylebox_override("panel",style(Color("#101b21ee"),7,16,Color("#b996626a")))
+	harbor_overlay.add_child(harbor_transcript)
+	place(harbor_transcript,0.50,1,0.975,1,0,-276,0,-18)
 	var stack := VBoxContainer.new()
 	stack.add_theme_constant_override("separation",5)
-	transcript.add_child(stack)
+	harbor_transcript.add_child(stack)
 	harbor_location = label("",12,GOLD)
 	stack.add_child(harbor_location)
 	harbor_name = label("",25,CREAM)
@@ -713,6 +714,7 @@ func stage_conversation(index: int, name: String, role: String, resident: String
 	book_backdrop.hide()
 	navigation.hide()
 	harbor_overlay.show()
+	harbor_transcript.offset_top = -276.0
 	postal_art.hide()
 	clear_children(harbor_content)
 	harbor_location.text = ("CAIS · " if role.is_empty() else role.to_upper()+" · ")+game.ports[index].name
@@ -763,6 +765,7 @@ func open_port(index: int) -> void:
 
 func show_postal_board(index: int) -> void:
 	stage_conversation(index, "Rotas do Correio", "Quadro de encomendas")
+	harbor_transcript.offset_top = -432.0
 	postal_art.show()
 	harbor_line(harbor_content, "Escolha uma encomenda. A primeira anotação na boia rende uma tábua extra.")
 	for route: Dictionary in game.available_postal_routes(index):
