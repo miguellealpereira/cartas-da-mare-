@@ -24,9 +24,10 @@ void sky() {
 	float horizon_fade = 1.0-smoothstep(0.004,0.37,altitude);
 	float sun_angle = max(0.0,dot(ray,sun_direction));
 	float glow = pow(sun_angle,8.0)*(1.0-night*0.76);
-	vec3 haze = mix(vec3(0.60,0.75,0.82),vec3(0.096,0.15,0.233),night);
-	vec3 zenith = mix(vec3(0.082,0.30,0.60),vec3(0.014,0.029,0.071),night);
-	haze = mix(haze,vec3(0.79,0.43,0.28),sunset*(0.27+glow*0.40));
+	float warm = sunset * (1.0 - weather * 0.88) * (1.0 - title_sky);
+	float sunward = smoothstep(0.05, 0.92, sun_angle);
+	vec3 haze = coastal_horizon(night, warm, sunward);
+	vec3 zenith = coastal_zenith(night, warm);
 	vec3 sky_color = mix(zenith,haze,horizon_fade);
 
 	// The cloud bank expands from its bearing before rain arrives over the boat.
@@ -51,20 +52,22 @@ void sky() {
 	float shape = lower*0.82+detail*0.18;
 	float mantle = smoothstep(0.45-shadow*0.16,0.68-shadow*0.11,shape);
 	mantle *= smoothstep(0.006,0.17,altitude);
-	float edge_light = clamp((lower-lit_sample)*6.5+glow*0.30,0.0,1.0);
+	float edge_light = clamp((lower-lit_sample)*7.0+glow*0.32,0.0,1.0);
 	vec3 upper_color = mix(vec3(0.70,0.82,0.94),vec3(0.115,0.16,0.26),night);
 	vec3 cloud_base = mix(vec3(0.44,0.52,0.63),vec3(0.039,0.064,0.105),shadow);
-	vec3 cloud_rim = mix(vec3(0.78,0.88,0.97),vec3(0.95,0.63,0.42),sunset);
+	upper_color = mix(upper_color, vec3(0.83, 0.46, 0.41), warm * 0.78);
+	cloud_base = mix(cloud_base, mix(vec3(0.36, 0.23, 0.40), vec3(0.84, 0.42, 0.35), sunward * 0.52), warm * (1.0 - shadow));
+	vec3 cloud_rim = mix(vec3(0.78,0.88,0.97),vec3(1.0, 0.70, 0.41),warm);
 	vec3 cloud_color = mix(cloud_base,cloud_rim,edge_light*(1.0-shadow*0.72));
-	cloud_color = mix(cloud_color,vec3(0.064,0.088,0.14),night*(1.0-shadow*0.64)*0.74);
+	cloud_color = mix(cloud_color,vec3(0.064,0.088,0.14),night*(1.0-shadow*0.64)*0.74*(1.0-warm*0.9));
 	sky_color = mix(sky_color,upper_color,smoothstep(0.47,0.73,upper)*smoothstep(0.055,0.39,altitude)*(1.0-shadow*0.66)*0.40);
 	sky_color = mix(sky_color,cloud_color,mantle*(0.75+shadow*0.21));
 	float rain_curtain = front*(1.0-smoothstep(0.01,0.23,altitude))*smoothstep(0.34,0.72,lower*0.76+detail*0.24);
 	sky_color = mix(sky_color,vec3(0.10,0.15,0.21),rain_curtain*0.66);
 
 	float clear_sky = (1.0-mantle*0.92)*(1.0-shadow);
-	float disk = smoothstep(0.99944,0.99971,sun_angle)*smoothstep(-0.03,0.07,sun_direction.y);
-	sky_color += (vec3(0.99,0.55,0.26)*glow*(0.06+sunset*0.24)+vec3(1.0,0.86,0.59)*disk*.66)*clear_sky;
+	float disk = smoothstep(mix(0.99944, 0.9988, warm), mix(0.99971, 0.9991, warm), sun_angle) * smoothstep(-0.024,0.045,sun_direction.y);
+	sky_color += (vec3(0.99,0.55,0.26)*glow*(0.06+sunset*0.24)+vec3(1.0,0.86,0.59)*disk*(0.66 + warm * 0.62))*clear_sky;
 	vec2 stars = SKY_COORDS*vec2(390.0,180.0);
 	float star = step(0.991,scatter(floor(stars)))*(1.0-smoothstep(0.035,0.32,length(fract(stars)-0.5)));
 	float moon = smoothstep(0.99968,0.99986,dot(ray,-sun_direction));

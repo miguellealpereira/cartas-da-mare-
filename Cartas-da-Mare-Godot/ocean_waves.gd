@@ -25,6 +25,29 @@ static func height(point: Vector2, clock: float, weather: float, exposure: float
 	var ripple := sin(point.dot(Vector2(-0.34, 0.245)) + clock * 1.66)
 	return shaped * lerpf(1.0, packet, exposure) * swell_height + ripple * lerpf(0.07, 0.20 + weather * 0.15, exposure)
 
+# World-space gradient of the incoming swell, excluding the boat's own wake.
+static func slope_at(point: Vector2, clock: float, weather: float, exposure: float) -> Vector2:
+	var gradient := Vector2.ZERO
+	var swell := 0.0
+	var lean := exposure * lerpf(0.12, 0.22, weather)
+	for i in WAVES.size():
+		var wave: Vector4 = WAVES[i]
+		var direction := Vector2(wave.x, wave.y)
+		var phase: float = point.dot(direction) - clock * wave.z + OFFSETS[i]
+		var rise := sin(phase)
+		var turn := cos(phase)
+		swell += (rise + 2.0 * lean * rise * turn) * wave.w
+		gradient += direction * (turn + 2.0 * lean * (turn * turn - rise * rise)) * wave.w
+	var packet_direction := Vector2(0.026, -0.018)
+	var packet_phase := point.dot(packet_direction) - clock * 0.28
+	var packet := lerpf(1.0, 0.78 + 0.22 * sin(packet_phase), exposure)
+	var packet_gradient := packet_direction * (0.22 * exposure * cos(packet_phase))
+	var profile := swell + 0.24 * exposure * (swell * swell - 0.28)
+	var ripple := Vector2(-0.34, 0.245)
+	return (gradient * (1.0 + 0.48 * exposure * swell) * packet + profile * packet_gradient) \
+		* lerpf(0.10, 1.65 + weather * 1.42, exposure) \
+		+ ripple * cos(point.dot(ripple) + clock * 1.66) * lerpf(0.07, 0.20 + weather * 0.15, exposure)
+
 # Keep the visual bow wave and the water sampled by the hull in the same place.
 static func bow_height(offset: Vector2, direction: Vector2, strength: float, clock: float) -> float:
 	if strength <= 0.0 or offset.length_squared() >= 25.0:

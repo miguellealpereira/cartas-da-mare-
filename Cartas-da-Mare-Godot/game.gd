@@ -49,7 +49,7 @@ var ports: Array
 var postal_routes: Array
 var postal_buoy: Node3D
 const INITIAL_STATE := {
-	"chapter": 0, "clock": 15.7, "wood": 0, "collected": [], "installed": [],
+	"chapter": 0, "clock": 17.15, "wood": 0, "collected": [], "installed": [],
 	"orchard": 0, "legend": 0, "heard": [], "sighted": {}, "target": "mail", "intro": false,
 	"weather": 0.0, "storm_target": 0.0, "weather_timer": 0.0, "front_bearing": null, "panorama": false, "boarded": false,
 	"sighting_places": {}, "ceramics": 0, "bells": 0, "found_relics": [],
@@ -70,6 +70,7 @@ var boat: Node3D
 var float_body: Node3D
 var hull_motion := Vector2.ZERO
 var hull_turn_rate := 0.0
+var water_drift_velocity := Vector3.ZERO
 var camera: Camera3D
 var lighting: DirectionalLight3D
 var environment: Environment
@@ -342,6 +343,7 @@ func view_dock(index: int, resident: String = "") -> void:
 	dock_view_index = index
 	speed = 0.0
 	chasing = false
+	water_drift_velocity = Vector3.ZERO
 	dock_stage.position = at(ports[index])+Vector3(-1.87,0,4.95) * ISLAND_SCALE
 	dock_stage.rotation.y = 0.34
 	dock_stage.visible = not resident.is_empty()
@@ -991,13 +993,13 @@ func sail(steering: Vector2, delta: float) -> void:
 	var half_turn := turn * 0.5
 	hull_turn_rate = 0.0
 	var chord := sin(half_turn) / half_turn if absf(half_turn) > 0.0001 else 1.0
-	var path := forward(heading + half_turn) * distance * chord
-	if absf(speed) > 1.0:
-		var side := Vector3(-facing.z, 0.0, facing.x)
-		var across := wave(boat.position - side * BOAT_SCALE) - wave(boat.position + side * BOAT_SCALE)
-		var slip := clampf(across * wave_exposure(boat.position) * 0.66, -0.62, 0.62)
-		path += side * slip * delta
+	var propulsion := forward(heading + half_turn) * distance * chord
+	var drift := wave_drift(facing, delta) * delta
+	var path := propulsion + drift
 	var clear := can_sail(boat.position + path)
+	if not clear and propulsion.length_squared() > 0.000001 and can_sail(boat.position + propulsion):
+		path = propulsion
+		clear = true
 	chasing = absf(distance) > 0.012 and clear
 	if clear:
 		boat.position += path
@@ -1005,6 +1007,26 @@ func sail(steering: Vector2, delta: float) -> void:
 		hull_turn_rate = turn / delta if delta > 0.0 else 0.0
 	else:
 		speed = 0.0
+		water_drift_velocity = Vector3.ZERO
+		if drift.length_squared() > 0.000001 and can_sail(boat.position + drift):
+			boat.position += drift
+
+func wave_drift(facing: Vector3, delta: float) -> Vector3:
+	var exposure := wave_exposure(boat.position)
+	var weather := current_weather()
+	var strength := lerpf(0.11, 0.47, exposure)
+	var point := Vector2(boat.position.x, boat.position.z)
+	var along := Vector2(facing.x, facing.z)
+	var side := Vector2(-along.y, along.x)
+	var gradient := OCEAN.slope_at(point, time, weather, exposure)
+	var wind := storm_direction() * (0.13 + weather * 0.70)
+	# The wave slope pushes the hull both along and across the heading.
+	var along_force := clampf((-gradient + wind).dot(along), -1.0, 1.0) * 1.35
+	var side_force := clampf((-gradient + wind).dot(side), -1.0, 1.0) * 1.85
+	var push := (along * along_force + side * side_force) * strength * (1.0 + weather * 1.45)
+	var flow := Vector3(push.x, 0, push.y).limit_length(lerpf(0.66, 1.95, weather))
+	water_drift_velocity = water_drift_velocity.lerp(flow, 1.0 - exp(-delta * 2.2))
+	return water_drift_velocity
 
 func update_hull_waterline() -> void:
 	var pose := float_body.global_transform
@@ -1041,6 +1063,7 @@ func _physics_process(delta: float) -> void:
 		chasing = false
 		speed = 0.0
 		hull_turn_rate = 0.0
+		water_drift_velocity = Vector3.ZERO
 	var direction := forward(heading)
 	float_hull(delta,direction)
 	swing_lamp(delta)
@@ -1051,9 +1074,9 @@ func _physics_process(delta: float) -> void:
 	var sun_direction := Vector3(cos(sun_angle) * 0.90, sin(sun_angle) * 0.83, -0.37).normalized()
 	var sun := sin(sun_angle)
 	var night := clampf((0.26 - sun) / 0.54, 0, 1)
-	var sunset := maxf(0, 1.0 - absf(sun) * 3.0)
+	var sunset := (1.0 - smoothstep(0.10, 0.48, sun)) * smoothstep(-0.31, -0.035, sun)
 	night_bank.tick(self, delta, night)
-	var air := Color("#6e9690").lerp(Color("#29384f"), night).lerp(Color("#ba8063"), sunset * 0.43)
+	var air := Color("#6e9690").lerp(Color("#29384f"), night).lerp(Color("#d88868"), sunset * 0.61)
 	var weather := current_weather()
 	air = air.lerp(Color("#253447"), weather * 0.87)
 	if title_open:
@@ -1066,7 +1089,7 @@ func _physics_process(delta: float) -> void:
 	sea_material.set_shader_parameter("lightning", flash)
 	sky_material.set_shader_parameter("night_mist", night_bank.density)
 	for light in harbor_lights:
-		light.visible = light.global_position.distance_squared_to(boat.position) < 6500.0 and (night > 0.22 or weather > 0.50)
+		light.visible = light.global_position.distance_squared_to(boat.position) < 6500.0 and (night > 0.22 or sunset > 0.42 or weather > 0.50)
 	var next_sky := Vector3(night, sunset, weather)
 	if time >= sky_update_at or absf(last_front-front)>0.035 or last_sky.distance_squared_to(next_sky)>0.0016 or last_sun.distance_squared_to(sun_direction)>0.0015:
 		sky_update_at = time + 0.12
@@ -1088,11 +1111,11 @@ func _physics_process(delta: float) -> void:
 		sky_material.set_shader_parameter("weather", weather)
 	environment.fog_light_color = air.lerp(Color("#4c6070"), night_bank.density * 0.68)
 	environment.fog_density = lerpf(0.007, 0.031, night) + weather * 0.021 + night_bank.density * 0.046
-	environment.ambient_light_color = Color("#a1b7b9").lerp(Color("#778eb3"),night).lerp(Color("#718094"),weather*0.62)
+	environment.ambient_light_color = Color("#a1b7b9").lerp(Color("#779bb7"), sunset * 0.58).lerp(Color("#778eb3"), night).lerp(Color("#718094"), weather * 0.62)
 	environment.ambient_light_energy = lerpf(0.82, 0.52, night) * (1.0 - weather*0.43)
 	var daylight := smoothstep(-0.19,0.42,sun)
-	lighting.light_energy = 1.18 * daylight * (1.0 - weather * 0.81) + flash * 1.2
-	lighting.light_color = Color("#fff2d4").lerp(Color("#eca277"), sunset * 0.63).lerp(Color("#8aa0bb"),weather*0.7)
+	lighting.light_energy = (1.18 * daylight + sunset * smoothstep(-0.10, 0.16, sun) * 0.58) * (1.0 - weather * 0.81) + flash * 1.2
+	lighting.light_color = Color("#fff2d4").lerp(Color("#ffad70"), sunset * 0.84).lerp(Color("#8aa0bb"),weather*0.7)
 	if title_open:
 		lighting.light_color = Color("#9bc9ff")
 		lighting.light_energy = 0.46 - weather*0.20

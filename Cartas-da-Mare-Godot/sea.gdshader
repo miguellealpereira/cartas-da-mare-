@@ -361,8 +361,9 @@ void fragment() {
 		float breakup = textureLod(foam_noise, p * 0.41 + vec2(clock * 0.052, -clock * 0.031), 0.0).r;
 		foam *= mix(0.19, 1.0, smoothstep(0.31, 0.67, breakup));
 	}
-	vec3 shallows = vec3(0.031, 0.452, 0.389);
-	vec3 deep = vec3(0.021, 0.185, 0.28);
+	float warm = sunset * (1.0 - weather * 0.88) * (1.0 - title_sea);
+	vec3 shallows = mix(vec3(0.031, 0.452, 0.389), vec3(0.034, 0.32, 0.29), warm);
+	vec3 deep = mix(vec3(0.021, 0.185, 0.28), vec3(0.022, 0.15, 0.19), warm);
 	float shelf = 1.0 - smoothstep(0.04, 0.55, exposure);
 	vec3 base = mix(deep, shallows, shelf);
 	base = mix(base, vec3(0.014, 0.052, 0.082), darkness * 0.93);
@@ -389,9 +390,9 @@ void fragment() {
 	vec3 outgoing = reflect(-eye, n);
 	float altitude = max(outgoing.y, 0.0);
 	float horizon = 1.0 - smoothstep(0.004, 0.37, altitude);
-	vec3 sky_haze = mix(vec3(0.60, 0.75, 0.82), vec3(0.096, 0.15, 0.233), darkness);
-	vec3 sky_blue = mix(vec3(0.082, 0.30, 0.60), vec3(0.014, 0.029, 0.071), darkness);
-	sky_haze = mix(sky_haze, vec3(0.79, 0.43, 0.28), sunset * 0.44);
+	float sunward = smoothstep(0.05, 0.92, max(0.0, dot(outgoing, sun_direction)));
+	vec3 sky_haze = coastal_horizon(darkness, warm, sunward);
+	vec3 sky_blue = coastal_zenith(darkness, warm);
 	vec3 reflected = mix(sky_blue, sky_haze, horizon);
 	float advance = max(front_progress, weather * 0.94);
 	vec2 bearing = outgoing.xz / max(length(outgoing.xz), 0.001);
@@ -406,10 +407,11 @@ void fragment() {
 		float cover = smoothstep(0.45 - storm_cover * 0.16, 0.68 - storm_cover * 0.11, cloud);
 		cover *= smoothstep(0.006, 0.17, altitude) * close_water;
 		vec3 cloud_color = mix(vec3(0.47, 0.56, 0.67), vec3(0.08, 0.11, 0.16), max(darkness, storm_cover));
+		cloud_color = mix(cloud_color, mix(vec3(0.38, 0.22, 0.37), vec3(0.83, 0.43, 0.29), sunward), warm);
 		reflected = mix(reflected, cloud_color, cover * 0.82);
 	}
 	float alignment = max(0.0, dot(outgoing, sun_direction));
-	float sun = smoothstep(-0.04, 0.15, sun_direction.y) * (1.0 - storm_cover);
+	float sun = smoothstep(-0.025, 0.12, sun_direction.y) * (1.0 - storm_cover);
 	float glow = pow(alignment, 8.0) * sun;
 	// Broaden the glint at distance so small ripples don't produce flickering points.
 	float glint = pow(alignment, mix(23.0, 52.0, close_water)) * sun;
@@ -420,7 +422,9 @@ void fragment() {
 	base = mix(base, base * vec3(0.78, 1.14, 1.43), title_sea);
 	base += vec3(0.035, 0.068, 0.13) * face * title_sea * close_water;
 	base += glow * vec3(0.13, 0.114, 0.061)
-		+ glint * mix(vec3(0.38, 0.44, 0.35), vec3(0.62, 0.36, 0.13), sunset) * 0.63;
+		+ glint * mix(vec3(0.38, 0.44, 0.35), vec3(1.0, 0.49, 0.16), warm) * (0.63 + 0.60 * warm);
+	float sunset_path = pow(alignment, 13.0) * warm * sun;
+	base += vec3(0.52, 0.22, 0.045) * sunset_path * (0.50 + 0.50 * face);
 	base += moon * vec3(0.105, 0.18, 0.26);
 	base *= 1.0 - hull_shadow*0.29;
 	if (beacon_strength > 0.001) {
