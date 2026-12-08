@@ -54,6 +54,8 @@ var title_menu: VBoxContainer
 var play_button: Button
 var film_content: VBoxContainer
 var clock_label: Label
+var steam_button: Button
+var anchor_button: Button
 var clock_dial: TextureRect
 var clock_hours := 0.0
 var route_label: Label
@@ -118,6 +120,10 @@ func _ready() -> void:
 	knob.size = Vector2(49,49)
 	release_helm()
 
+	steam_button = harbor_option(navigation, "Caldeira", open_steam_panel)
+	place(steam_button, 0, 1, 0, 1, 158, -115, 335, -70)
+	anchor_button = harbor_option(navigation, "Baixar âncora", game.toggle_anchor)
+	place(anchor_button, 0, 1, 0, 1, 158, -64, 335, -19)
 	dock_button = action(navigation, "Aproxime-se", game.interact)
 	place(dock_button, 1, 1, 1, 1, -218, -77, -20, -20)
 	notice_label = label("", 18, CREAM)
@@ -364,6 +370,10 @@ func refresh() -> void:
 		clock_label.text += "\nTempestade"
 	elif game.approaching_front() > 0.32:
 		clock_label.text += "\nFrente chegando"
+	steam_button.visible = game.state.boarded
+	anchor_button.visible = game.state.boarded
+	steam_button.text = "Vela auxiliar" if game.fuel_seconds() <= 0.5 else "Caldeira · %d%%" % roundi(game.state.steam_pressure * 100.0)
+	anchor_button.text = "Recolher âncora" if game.state.anchored else "Baixar âncora"
 	var action_data: Dictionary = game.nearby()
 	dock_button.disabled = action_data.is_empty()
 	dock_button.text = action_data.get("label", "Aproxime-se")
@@ -758,10 +768,37 @@ func open_port(index: int) -> void:
 		harbor_option(harbor_content, "Entregar · " + route.title, game.finish_postal_route.bind(index))
 	if not game.available_postal_routes(index).is_empty():
 		harbor_option(harbor_content, "Escolher uma encomenda", show_postal_board.bind(index))
+	harbor_option(harbor_content, "Depósito de combustível", open_fuel_store.bind(index))
 	for i in site.people.size():
 		var npc: Dictionary = site.people[i]
 		harbor_option(harbor_content,npc.name+" · "+npc.role,talk_to.bind(index,i))
 	harbor_option(harbor_content,"Descansar até amanhecer",game.rest)
+
+func open_steam_panel() -> void:
+	open_panel("MÁQUINAS", "Caldeira do vapor")
+	section("Pressão · %d%%" % roundi(game.state.steam_pressure * 100.0),
+		"Lenha %d · Carvão %d · Moedas %d" % [game.state.wood, game.state.coal, game.state.coins])
+	paragraph(content, "O carvão dura quase o dobro da lenha. A caldeira usa o combustível preferido primeiro e passa para o outro quando ele acaba. A lenha também serve para melhorias no estaleiro.")
+	action(content, "Prioridade: lenha" if game.state.prefer_wood else "Prioridade: carvão", change_steam_setting.bind(false))
+	action(content, "Modo econômico: ligado" if game.state.steam_economy else "Modo econômico: desligado", change_steam_setting.bind(true))
+	paragraph(content, "O modo econômico reduz a velocidade e o consumo. Sem combustível, a vela auxiliar leva você de volta ao cais. Baixe a âncora para descansar sem derivar.")
+
+func change_steam_setting(economy: bool) -> void:
+	game.switch_steam_setting(economy)
+	open_steam_panel()
+
+func open_fuel_store(index: int) -> void:
+	stage_conversation(index, "Depósito de combustível", "Abastecimento")
+	harbor_transcript.offset_top = -365.0
+	harbor_line(harbor_content, "%d moedas · %d lenha · %d carvão" % [game.state.coins, game.state.wood, game.state.coal])
+	harbor_option(harbor_content, "Comprar 2 lenhas · 3 moedas", pay_for_fuel.bind(index, true)).disabled = game.state.coins < 3
+	harbor_option(harbor_content, "Comprar 1 carvão · 4 moedas", pay_for_fuel.bind(index, false)).disabled = game.state.coins < 4
+	harbor_line(harbor_content, "Ganhe moedas com as entregas. A lenha à deriva e as caixas de carvão podem ser recolhidas no mar.")
+	harbor_option(harbor_content, "Voltar ao cais", open_port.bind(index))
+
+func pay_for_fuel(index: int, wood: bool) -> void:
+	if game.buy_fuel(index, wood):
+		open_fuel_store(index)
 
 func show_postal_board(index: int) -> void:
 	stage_conversation(index, "Rotas do Correio", "Quadro de encomendas")
@@ -781,7 +818,7 @@ func postal_receipt(index: int, title: String, reward: int) -> void:
 	var recipient: Dictionary = game.ports[index].people[0]
 	stage_conversation(index, "Entrega registrada", recipient.role, recipient.id)
 	harbor_line(harbor_content, "%s recebeu a encomenda «%s»." % [recipient.name, title])
-	harbor_line(harbor_content, "+%d madeira para o barco · %d viagens concluídas" % [reward, game.state.postal_trips])
+	harbor_line(harbor_content, "+%d madeira e +3 moedas · %d viagens concluídas" % [reward, game.state.postal_trips])
 	if not game.available_postal_routes(index).is_empty():
 		harbor_option(harbor_content, "Escolher a próxima encomenda", show_postal_board.bind(index))
 	harbor_option(harbor_content, "Voltar ao cais", open_port.bind(index))

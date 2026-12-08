@@ -11,6 +11,7 @@ const SEA = preload("res://sea.gdshader")
 const SKY = preload("res://sky.gdshader")
 const BEAM_SHADER = preload("res://lighthouse_beam.gdshader")
 const HUD = preload("res://hud.gd")
+const BOILER = preload("res://steam_boiler.gd")
 const DOCK_CRAFT = preload("res://mesh_craft.gd")
 const VOYAGE = preload("res://voyage.gd")
 const COASTAL_MODELS = preload("res://coastal_models.gd")
@@ -49,7 +50,8 @@ var ports: Array
 var postal_routes: Array
 var postal_buoy: Node3D
 const INITIAL_STATE := {
-	"chapter": 0, "clock": 17.15, "wood": 0, "collected": [], "installed": [],
+	"chapter": 0, "clock": 17.15, "wood": 0, "coal": 2, "coins": 5, "boiler_heat": 72.0, "steam_pressure": 0.65,
+	"prefer_wood": false, "steam_economy": false, "anchored": false, "collected": [], "installed": [],
 	"orchard": 0, "legend": 0, "heard": [], "sighted": {}, "target": "mail", "intro": false,
 	"weather": 0.0, "storm_target": 0.0, "weather_timer": 0.0, "front_bearing": null, "panorama": false, "boarded": false,
 	"sighting_places": {}, "ceramics": 0, "bells": 0, "found_relics": [],
@@ -122,6 +124,9 @@ var beacon: MeshInstance3D
 var beacon_unlit: Material
 var beam: SpotLight3D
 var bow_lamp: SpotLight3D
+var chimney_smoke: CPUParticles3D
+var emergency_canvas: MeshInstance3D
+var on_emergency_sail := false
 var lamp_pivot: Node3D
 var lamp_angle := Vector2.ZERO
 var lamp_velocity := Vector2.ZERO
@@ -625,6 +630,7 @@ func build_boat() -> void:
 	float_body.scale = Vector3.ONE * BOAT_SCALE
 	boat.add_child(float_body)
 	MODELS.place(FISHING_BOAT, float_body, Vector3(-0.04, -0.30, 0), Vector3(0.86, 0.78, 0.85), PI / 2.0)
+	build_chimney()
 	block(float_body, Vector3(-1.37, 0.94, 0.56), Vector3(0.068, 1.28, 0.068), "#614734")
 	block(float_body, Vector3(-1.37, 1.55, 0.29), Vector3(0.068, 0.06, 0.60), "#614734")
 	lamp_pivot = Node3D.new()
@@ -647,6 +653,99 @@ func build_boat() -> void:
 	bow_lamp.spot_range = 34
 	bow_lamp.spot_angle = 27
 	lamp_pivot.add_child(bow_lamp)
+
+func build_chimney() -> void:
+	var funnel := DOCK_CRAFT.new()
+	var base := Vector3(-0.82, 1.14, -0.34)
+	var outlet := base + Vector3.UP * 0.88
+	funnel.taper([base, base + Vector3.UP * 0.20, outlet], [0.19, 0.135, 0.108], Color("#30494b"), 9)
+	funnel.taper([outlet - Vector3.UP * 0.13, outlet - Vector3.UP * 0.055],
+		[0.12, 0.12], Color("#c39556"), 9)
+	funnel.ellipsoid(outlet - Vector3.UP * 0.02, Vector3(0.104, 0.035, 0.104), Color("#0f2021"), 9, 4)
+	DOCK_CRAFT.attach(self, float_body, funnel.finish(), "Chaminé do vapor", 0.24)
+
+	var canvas := DOCK_CRAFT.new()
+	var mast := Vector3(0.84, 2.20, 0.12)
+	var cleat := Vector3(0.92, 0.60, 0.12)
+	canvas.taper([cleat, mast], [0.030, 0.024], Color("#655145"), 6)
+	var corner := Vector3(2.10, 0.84, 0.12)
+	var midpoint := Vector3(1.27, 1.17, 0.24)
+	for normal in [Vector3.FORWARD, Vector3.BACK]:
+		canvas.triangle(mast, cleat, midpoint, Color("#d7b67e"), normal)
+		canvas.triangle(mast, midpoint, corner, Color("#edcf91"), normal)
+		canvas.triangle(midpoint, cleat, corner, Color("#c29e6a"), normal)
+	emergency_canvas = DOCK_CRAFT.attach(self, float_body, canvas.finish(), "Vela de emergência", 0.20)
+	emergency_canvas.hide()
+
+	chimney_smoke = CPUParticles3D.new()
+	chimney_smoke.position = outlet
+	chimney_smoke.amount = 15
+	chimney_smoke.lifetime = 1.38
+	chimney_smoke.emitting = false
+	chimney_smoke.local_coords = false
+	chimney_smoke.direction = Vector3.UP
+	chimney_smoke.spread = 18.0
+	chimney_smoke.gravity = Vector3(-0.46, 0.21, 0.0)
+	chimney_smoke.initial_velocity_min = 0.35
+	chimney_smoke.initial_velocity_max = 0.92
+	chimney_smoke.scale_amount_min = 0.43
+	chimney_smoke.scale_amount_max = 1.1
+	var growth := Curve.new()
+	growth.add_point(Vector2(0.0, 0.28))
+	growth.add_point(Vector2(1.0, 1.0))
+	chimney_smoke.scale_amount_curve = growth
+	var fade := Gradient.new()
+	fade.set_color(0, Color("#747068a8"))
+	fade.set_color(1, Color("#b3afa300"))
+	chimney_smoke.color_ramp = fade
+	var puff := SphereMesh.new()
+	puff.radius = 0.23
+	puff.height = 0.46
+	puff.radial_segments = 7
+	puff.rings = 3
+	var soot := StandardMaterial3D.new()
+	soot.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	soot.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	soot.vertex_color_use_as_albedo = true
+	puff.material = soot
+	chimney_smoke.mesh = puff
+	chimney_smoke.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	float_body.add_child(chimney_smoke)
+
+func fuel_seconds() -> float:
+	return BOILER.stock_seconds(state)
+
+func toggle_anchor() -> void:
+	if title_open or not state.boarded or hud.modal_open():
+		return
+	state.anchored = not state.anchored
+	if state.anchored:
+		speed = 0.0
+		water_drift_velocity = Vector3.ZERO
+	hud.notice("Âncora baixada" if state.anchored else "Âncora recolhida")
+	hud.refresh()
+	save_game()
+
+func switch_steam_setting(economy: bool) -> void:
+	if economy:
+		state.steam_economy = not state.steam_economy
+	else:
+		state.prefer_wood = not state.prefer_wood
+	save_game()
+
+func buy_fuel(index: int, wood: bool) -> bool:
+	if index < 0 or index >= ports.size() or dock_distance(ports[index]) >= 5.0:
+		return false
+	var price := BOILER.WOOD_PRICE if wood else BOILER.COAL_PRICE
+	if state.coins < price:
+		return false
+	state.coins -= price
+	if wood:
+		state.wood += 2
+	else:
+		state.coal += 1
+	save_game()
+	return true
 
 func swing_lamp(delta: float) -> void:
 	var local_up := float_body.global_basis.orthonormalized().transposed() * Vector3.UP
@@ -672,7 +771,10 @@ func build_pickups() -> void:
 		holder.position = at(item)
 		add_child(holder)
 		inventory_nodes[item.id] = holder
-		if item.id.begins_with("wood"):
+		if item.id.begins_with("coal"):
+			MODELS.place(CRATE_MODEL, holder, Vector3(0, 0.14, 0), Vector3.ONE * 1.36)
+			block(holder, Vector3(0, 0.46, 0), Vector3(0.48, 0.22, 0.46), "#222d32")
+		elif item.id.begins_with("wood"):
 			MODELS.place(LOGS_MODEL, holder, Vector3(0, 0.14, 0), Vector3(0.26, 0.44, 0.40), 0.35)
 		elif item.id.begins_with("badalo"):
 			MODELS.place(CRATE_MODEL, holder, Vector3(0, 0.06, 0), Vector3(1.38, 0.67, 1.0))
@@ -975,16 +1077,33 @@ func can_sail(point: Vector3, sweep: bool = true) -> bool:
 		Vector2(point.x, point.z), sweep)
 
 func sail(steering: Vector2, delta: float) -> void:
+	if state.anchored:
+		speed = 0.0
+		hull_turn_rate = 0.0
+		water_drift_velocity = Vector3.ZERO
+		chasing = false
+		BOILER.power(state, 0.0, current_weather(), false, delta)
+		return
 	var rudder := steering.x if absf(steering.x) > 0.08 else 0.0
 	var throttle := -steering.y
 	# A lateral command from rest also supplies minimal forward thrust.
 	if throttle >= 0.0:
 		throttle = maxf(throttle, absf(rudder) * 0.23)
+	var demand := throttle
+	if state.steam_economy:
+		demand *= 0.66
 	var forward_limit := 17.5 if state.installed.has("engine") else 12.5
 	var facing := forward(heading)
 	var powered := absf(throttle) > 0.001
 	var resistance := hull_thrust_factor(facing if throttle >= 0.0 else -facing)
-	var desired := throttle * (forward_limit if throttle >= 0.0 else 4.5) * resistance
+	var steam := BOILER.power(state, absf(demand), current_weather(), state.installed.has("engine"), delta)
+	var emergency := powered and steam <= 0.0
+	if emergency and not on_emergency_sail:
+		hud.notice("Sem combustível · Vela auxiliar aberta")
+	on_emergency_sail = emergency
+	var desired := demand * (forward_limit if throttle >= 0.0 else 4.5) * resistance * steam
+	if emergency:
+		desired = throttle * (3.8 if throttle >= 0.0 else 2.2)
 	var response := 2.1 if powered else 1.12 + current_weather() * 0.58
 	speed = lerpf(speed, desired, 1.0 - exp(-delta * response))
 	var distance := speed * delta
@@ -1064,6 +1183,9 @@ func _physics_process(delta: float) -> void:
 		speed = 0.0
 		hull_turn_rate = 0.0
 		water_drift_velocity = Vector3.ZERO
+	emergency_canvas.visible = state.boarded and not title_open and not state.anchored and fuel_seconds() <= 0.5
+	chimney_smoke.emitting = state.boarded and not title_open and absf(speed) > 0.7 \
+		and state.boiler_heat > 0.0 and not on_emergency_sail
 	var direction := forward(heading)
 	float_hull(delta,direction)
 	swing_lamp(delta)
@@ -1276,11 +1398,12 @@ func handle_pickups() -> void:
 		holder.visible = not state.collected.has(item.id)
 		if holder.visible and sea_dist(item) < 4.7:
 			state.collected.append(item.id)
-			state.wood += int(item.count)
+			var stock := "coal" if item.id.begins_with("coal") else "wood"
+			state[stock] += int(item.count)
 			holder.hide()
 			if state.target == item.id:
 				state.target = "mail"
-			hud.notice("Madeira recolhida · +%d" % int(item.count))
+			hud.notice("%s · +%d" % ["Carvão recolhido" if stock == "coal" else "Lenha recolhida", int(item.count)])
 			save_game()
 		holder.position.y = wave(holder.position)
 	for transmission in data.signals:
@@ -1462,6 +1585,7 @@ func finish_postal_route(index: int) -> void:
 		reward += 1
 		state.postal_notes.append(route.id)
 	state.wood += reward
+	state.coins += 3
 	state.postal_trips += 1
 	state.postal_route = ""
 	state.postal_observed = false
@@ -1586,6 +1710,7 @@ func deliver_letter(index: int) -> void:
 		return
 	hud.close_modal()
 	state.chapter += 1
+	state.coins += 4
 	story_discoveries()
 	if state.chapter == 4:
 		state.target = "mail"
@@ -1683,6 +1808,10 @@ func restore() -> void:
 		state.guide_started = true
 	state.dispatch = clampi(state.dispatch, 0, data.dispatches.size())
 	state.postal_trips = maxi(0, state.postal_trips)
+	state.coal = maxi(0, state.coal)
+	state.coins = maxi(0, state.coins)
+	state.boiler_heat = clampf(state.boiler_heat, 0.0, BOILER.CAPACITY)
+	state.steam_pressure = clampf(state.steam_pressure, 0.0, 1.0)
 	if active_postal_route().is_empty():
 		state.postal_route = ""
 		state.postal_observed = false

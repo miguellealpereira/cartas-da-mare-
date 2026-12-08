@@ -299,7 +299,10 @@
       "count": 2,
       "id": "wood7",
       "name": "Madeira à deriva"
-    }
+    },
+    {"x": 0.12, "y": 0.56, "count": 1, "id": "coal0", "name": "Caixa de carvão à deriva"},
+    {"x": 0.77, "y": 0.48, "count": 2, "id": "coal1", "name": "Caixa de carvão à deriva"},
+    {"x": 0.81, "y": -0.16, "count": 2, "id": "coal2", "name": "Caixa de carvão à deriva"}
   ],
   "signals": [
     {
