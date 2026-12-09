@@ -39,6 +39,19 @@ def roof(m, x, y, z, width, depth, rise, palette):
                 z1 = z + depth*((column+1)/8-.5)
                 corners = [(x0,y0,z0),(x0,y0,z1),(x1,y1,z1),(x1,y1,z0)]
                 m.polygon(corners if side>0 else corners[::-1],palette[(row+column*3+side)%len(palette)])
+    # The tiles are the exterior. A separate underside and fascias give the
+    # overhang thickness and keep it visible from beneath.
+    for side in (-1, 1):
+        ridge_front = (x, y + rise, z + depth/2)
+        ridge_back = (x, y + rise, z - depth/2)
+        eave_front = (x + side * width/2, y, z + depth/2)
+        eave_back = (x + side * width/2, y, z - depth/2)
+        upper = [ridge_back, ridge_front, eave_front, eave_back]
+        lower = [(a, b - .13, c) for a, b, c in upper]
+        m.polygon(lower[::-1] if side > 0 else lower, WOOD)
+        for first, last in [(0, 3), (3, 2), (2, 1)]:
+            face = [upper[first], upper[last], lower[last], lower[first]]
+            m.polygon(face if side > 0 else face[::-1], WOOD)
     m.rod((x,y+rise,z-depth/2),(x,y+rise,z+depth/2),.10,palette[0])
 
 
@@ -51,9 +64,9 @@ def house(m, x, y, z, width, depth, height, finish, tiles):
     for side in (-1,1):
         m.box((x+side*(width/2-.07),y+height*.53,front+.06),(.15,height+.2,.16),WOOD)
         window(m,x+side*width*.28,y+height*.61,front+.09,width*.20,height*.32)
-        gable = [(x-width/2,y+height+.25,z+side*depth/2),
-                 (x+width/2,y+height+.25,z+side*depth/2),
-                 (x,y+height+.25+width*.36,z+side*depth/2)]
+        gable = [(x-width/2,y+height+.16,z+side*depth/2),
+                 (x+width/2,y+height+.16,z+side*depth/2),
+                 (x,y+height+.27+width*.36,z+side*depth/2)]
         m.polygon(gable if side>0 else gable[::-1], finish)
     m.box((x,y+height*.37,front+.11),(width*.17,height*.70,.18),DARK)
     m.box((x+width*.043,y+height*.33,front+.217),(.08,.08,.055),BRASS)
@@ -78,9 +91,11 @@ def boathouse():
         for z in (-3.6,-1.1,1.4,3.6):
             m.rod((x,-.93,z),(x,2.72,z),.16,WOOD,sides=5)
         m.box((x,.24,-.04),(.17,.3,7.7),CEDAR)
+    m.box((0,.208,-.12),(4.57,.11,7.59),WOOD)
     for i in range(15):
         m.box((0,.31,3.45-i*.51),(4.6,.15,.485),[WOOD,CEDAR,OAK][i%3])
     for x in (-2.14,2.14):
+        m.box((x,1.375,-1.64),(.08,1.84,4.88),DARK)
         for i in range(8):
             m.box((x,.57+i*.23,-1.64),(.12,.22,4.9),[TEAL,"527477","44706a"][i%3])
     roof(m,0,2.46,-.55,5.0,8.5,1.48,[SLATE,"586c6b","3d535b"])
@@ -316,6 +331,10 @@ def boat():
                 vertices=[(side*a*wa,y*h,z),(side*b*wa,y2*h,z2),
                           (side*b*wb,y2*h2,z2),(side*a*wb,y*h2,z)]
                 m.polygon(vertices if side<0 else vertices[::-1],c)
+            top = [(side*a,y,z),(side*b,y2,z2)]
+            inner = [(side*a*.91,y*.71,z),(side*b*.91,y2*.71,z2)]
+            liner = [top[0],top[1],inner[1],inner[0]]
+            m.polygon(liner[::-1] if side > 0 else liner, WOOD)
             m.rod((side*a,y,z),(side*b,y2,z2),.047,CEDAR)
         m.polygon([(-a*.91,y*.71,z),(-b*.91,y2*.71,z2),
                    (b*.91,y2*.71,z2),(a*.91,y*.71,z)],WOOD)
@@ -327,11 +346,20 @@ def boat():
                       [OAK,CEDAR,"957357"][plank%3])
         m.polygon([(-a*.06,y*.15,z),(a*.06,y*.15,z),
                    (b*.06,y2*.15,z2),(-b*.06,y2*.15,z2)],INK)
-    m.box((0,.48,-2.40),(1.02,.54,.07),TEAL)
+    # Close the ends of the shell and join the inner walls across the stern.
+    for end, reverse in [(sections[0], True), (sections[-1], False)]:
+        z, width, y = end
+        profile = [(-width, y, z), (-width*.89, y*.45, z), (-width*.06, y*.15, z),
+                   (width*.06, y*.15, z), (width*.89, y*.45, z), (width, y, z)]
+        m.polygon(profile[::-1] if reverse else profile, TEAL)
+        inside = [(-width, y, z), (-width*.91, y*.71, z),
+                  (width*.91, y*.71, z), (width, y, z)]
+        m.polygon(inside if reverse else inside[::-1], WOOD)
     # Wheelhouse windows are deep set, with separate rails, gutters and trim.
     m.box((0,1.07,-.44),(1.49,.69,1.51),FOAM)
     m.box((0,1.83,-.40),(1.63,.12,1.68),TEAL)
     m.box((0,1.915,-.40),(1.51,.075,1.53),"4c787d")
+    m.box((0,1.60,-.455),(1.49,.39,1.50),FOAM)
     for x in (-.49,0,.49):
         window(m,x,1.49,.335,.42,.38,False)
     for x in (-.763,.763):
