@@ -11,6 +11,8 @@ const SEA = preload("res://sea.gdshader")
 const SKY = preload("res://sky.gdshader")
 const BEAM_SHADER = preload("res://lighthouse_beam.gdshader")
 const HUD = preload("res://hud.gd")
+const YARD = preload("res://floating_yard.gd")
+const CINEMA = preload("res://cinema.gd")
 const BOILER = preload("res://steam_boiler.gd")
 const DOCK_CRAFT = preload("res://mesh_craft.gd")
 const VOYAGE = preload("res://voyage.gd")
@@ -41,6 +43,7 @@ const GRAPHICS_PATH := "user://graphics.cfg"
 const RESOLUTION_SCALES := [0.62, 0.80, 1.0]
 const LIMITS = Rect2(-650, -840, 1480, 1640)
 const SKULL_PORT := 11
+const YARD_PORT := 12
 const DOCK_TIP := 6.4
 const ISLAND_SCALE := 1.30
 const BOAT_SCALE := 1.19
@@ -51,6 +54,7 @@ var postal_routes: Array
 var postal_buoy: Node3D
 const INITIAL_STATE := {
 	"chapter": 0, "clock": 17.15, "wood": 0, "coal": 2, "coins": 5, "boiler_heat": 72.0, "steam_pressure": 0.65,
+	"hull_condition": 100.0, "hull_paint": "original", "owned_paints": ["original"], "yard_supplies": false,
 	"steam_economy": false, "anchored": false, "collected": [], "installed": [],
 	"orchard": 0, "legend": 0, "heard": [], "sighted": {}, "target": "mail", "intro": false,
 	"weather": 0.0, "storm_target": 0.0, "weather_timer": 0.0, "front_bearing": null, "panorama": false, "boarded": false,
@@ -70,6 +74,11 @@ var wildlife_dwell: Dictionary
 var finishes: Dictionary
 var boat: Node3D
 var float_body: Node3D
+var paint_materials: Array[StandardMaterial3D] = []
+var boost_remaining := 0.0
+var boost_cooldown := 0.0
+var impact_lock := 0.0
+const PAINT_SURFACE := 0
 var hull_motion := Vector2.ZERO
 var hull_turn_rate := 0.0
 var water_drift_velocity := Vector3.ZERO
@@ -151,6 +160,7 @@ var lookout := 0.0
 var save_timer := 0.0
 var clock_timer := 0.0
 var film: Dictionary
+var film_mix := 0.0
 var chasing := false
 
 func _ready() -> void:
@@ -161,8 +171,8 @@ func _ready() -> void:
 	postal_routes = JSON.parse_string(FileAccess.get_file_as_string("res://postal_routes.json"))
 	skull_position = at(ports[SKULL_PORT])
 	skull_bolt = SKULL_ISLAND.bolt(self)
-	for site in ports:
-		var center := at(site) - Vector3(0, 0, 10) * ISLAND_SCALE
+	for i in LANDSCAPE.SHAPES.size():
+		var center := at(ports[i]) - Vector3(0, 0, 10) * ISLAND_SCALE
 		coast_positions.append(Vector2(center.x, center.z))
 	weather_random.randomize()
 	build_sky()
@@ -353,7 +363,11 @@ func view_dock(index: int, resident: String = "") -> void:
 	dock_stage.rotation.y = 0.34
 	dock_stage.visible = not resident.is_empty()
 	if dock_stage.visible:
-		dock_art.albedo_texture = load("res://art/residents/%s.webp" % resident)
+		var extension := "svg" if resident in ["lidia", "zita"] else "webp"
+		var portrait_path := "res://art/residents/%s.%s" % [resident, extension]
+		var portrait: Texture2D = load(portrait_path) if ResourceLoader.exists(portrait_path) else null
+		dock_art.albedo_texture = portrait
+		dock_stage.visible = portrait != null
 		dock_art.albedo_color = Color("#fff0db").lerp(Color("#9daec6"),current_weather()*0.55)
 	if changed:
 		update_camera(0.0)
@@ -514,6 +528,9 @@ func build_port(port: Dictionary, index: int) -> void:
 	island.position = at(port)
 	island.scale = Vector3.ONE * ISLAND_SCALE
 	add_child(island)
+	if port.kind == "floating_yard":
+		YARD.build(self, island)
+		return
 	harbor_collision.add_coast(LANDSCAPE.coast(self, island, index))
 	var terrain := island.get_node("Costa") as MeshInstance3D
 	for i in 4:
@@ -629,7 +646,13 @@ func build_boat() -> void:
 	float_body = Node3D.new()
 	float_body.scale = Vector3.ONE * BOAT_SCALE
 	boat.add_child(float_body)
-	MODELS.place(FISHING_BOAT, float_body, Vector3(-0.04, -0.30, 0), Vector3(0.86, 0.78, 0.85), PI / 2.0)
+	var craft := MODELS.place(FISHING_BOAT, float_body, Vector3(-0.04, -0.30, 0), Vector3(0.86, 0.78, 0.85), PI / 2.0)
+	for part in craft.find_children("*", "MeshInstance3D", true, false):
+		var source := part.mesh.surface_get_material(PAINT_SURFACE) as StandardMaterial3D
+		if source != null:
+			var coating := source.duplicate() as StandardMaterial3D
+			part.set_surface_override_material(PAINT_SURFACE, coating)
+			paint_materials.append(coating)
 	build_chimney()
 	block(float_body, Vector3(-1.37, 0.94, 0.56), Vector3(0.068, 1.28, 0.068), "#614734")
 	block(float_body, Vector3(-1.37, 1.55, 0.29), Vector3(0.068, 0.06, 0.60), "#614734")
@@ -712,6 +735,59 @@ func build_chimney() -> void:
 	chimney_smoke.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	float_body.add_child(chimney_smoke)
 
+func apply_hull_paint() -> void:
+	for finish in paint_materials:
+		finish.albedo_color = YARD.PAINTS[state.hull_paint].color
+
+func yard_service(service: String) -> bool:
+	if dock_view_index != YARD_PORT or dock_distance(ports[YARD_PORT]) >= 5.0:
+		return false
+	match service:
+		"boost":
+			if state.installed.has("boost") or state.coins < YARD.BOOST_PRICE:
+				return false
+			state.coins -= YARD.BOOST_PRICE
+			state.installed.append("boost")
+		"repair":
+			var price := repair_price()
+			if price == 0 or state.coins < price:
+				return false
+			state.coins -= price
+			state.hull_condition = 100.0
+		"supplies":
+			if state.yard_supplies or state.wood < 2:
+				return false
+			state.wood -= 2
+			state.coins += 6
+			state.yard_supplies = true
+		_:
+			if not YARD.PAINTS.has(service):
+				return false
+			if not state.owned_paints.has(service):
+				var price: int = YARD.PAINTS[service].cost
+				if state.coins < price:
+					return false
+				state.coins -= price
+				state.owned_paints.append(service)
+			state.hull_paint = service
+			apply_hull_paint()
+	save_game()
+	return true
+
+func repair_price() -> int:
+	return ceili((100.0 - state.hull_condition) / 25.0)
+
+func boost_ready() -> bool:
+	return state.installed.has("boost") and boost_cooldown <= 0.0 and state.boiler_heat >= 12.0 \
+		and state.hull_condition >= 30.0 and not state.anchored
+
+func boost_engine() -> void:
+	if not boost_ready() or title_open or not state.boarded or hud.modal_open() or not film.is_empty():
+		return
+	boost_remaining = YARD.BOOST_TIME
+	boost_cooldown = YARD.COOLDOWN
+	hud.refresh()
+
 func fuel_seconds() -> float:
 	return state.boiler_heat
 
@@ -719,6 +795,7 @@ func toggle_anchor() -> void:
 	if title_open or not state.boarded or hud.modal_open():
 		return
 	state.anchored = not state.anchored
+	boost_remaining = 0.0
 	if state.anchored:
 		speed = 0.0
 		water_drift_velocity = Vector3.ZERO
@@ -1080,6 +1157,9 @@ func can_sail(point: Vector3, sweep: bool = true) -> bool:
 		Vector2(point.x, point.z), sweep)
 
 func sail(steering: Vector2, delta: float) -> void:
+	boost_cooldown = maxf(0.0, boost_cooldown - delta)
+	boost_remaining = maxf(0.0, boost_remaining - delta)
+	impact_lock = maxf(0.0, impact_lock - delta)
 	if state.anchored:
 		speed = 0.0
 		hull_turn_rate = 0.0
@@ -1099,12 +1179,16 @@ func sail(steering: Vector2, delta: float) -> void:
 	var facing := forward(heading)
 	var powered := absf(throttle) > 0.001
 	var resistance := hull_thrust_factor(facing if throttle >= 0.0 else -facing)
-	var steam := BOILER.power(state, absf(demand), current_weather(), state.installed.has("engine"), delta)
+	var forcing: bool = boost_remaining > 0.0 and demand > 0.18 and state.boiler_heat > 0.0 and state.hull_condition >= 30.0
+	var steam := BOILER.power(state, absf(demand), current_weather(), state.installed.has("engine"), delta, 2.65 if forcing else 1.0)
 	var emergency := powered and steam <= 0.0
 	if emergency and not on_emergency_sail:
 		hud.notice("Sem combustível · Vela auxiliar aberta")
 	on_emergency_sail = emergency
-	var desired := demand * (forward_limit if throttle >= 0.0 else 4.5) * resistance * steam
+	var condition_factor := lerpf(0.62, 1.0, state.hull_condition / 100.0)
+	var desired := demand * (forward_limit if throttle >= 0.0 else 4.5) * resistance * steam * condition_factor
+	if forcing:
+		desired *= 1.48
 	if emergency:
 		desired = throttle * (3.8 if throttle >= 0.0 else 2.2)
 	var response := 2.1 if powered else 1.12 + current_weather() * 0.58
@@ -1128,6 +1212,10 @@ func sail(steering: Vector2, delta: float) -> void:
 		heading = wrapf(heading + turn, -PI, PI)
 		hull_turn_rate = turn / delta if delta > 0.0 else 0.0
 	else:
+		if impact_lock <= 0.0 and absf(speed) >= 4.2:
+			state.hull_condition = maxf(20.0, state.hull_condition - clampf(absf(speed) * 0.73, 3.0, 16.0))
+			impact_lock = 1.75
+			hud.notice("Impacto no casco · %d%%" % roundi(state.hull_condition))
 		speed = 0.0
 		water_drift_velocity = Vector3.ZERO
 		if drift.length_squared() > 0.000001 and can_sail(boat.position + drift):
@@ -1254,14 +1342,15 @@ func _physics_process(delta: float) -> void:
 	sea_material.set_shader_parameter("weather", weather)
 	sea_material.set_shader_parameter("sunset", sunset)
 	sea_material.set_shader_parameter("night_mist", night_bank.density)
+	film_mix = move_toward(film_mix, 0.0 if film.is_empty() else 1.0, delta * 1.7)
 	if surf != null:
 		var exposure := wave_exposure(boat.position)
-		surf.volume_db = -25.0 + exposure * 5.0 + weather * 3.0
+		surf.volume_db = -25.0 + exposure * 5.0 + weather * 3.0 - film_mix * 4.5
 		beach_audio.volume_db = -71.0 + (1.0 - exposure) * 50.0
 		rain_audio.volume_db = -74.0 + smoothstep(0.10, 0.88, weather) * 55.0
 	if music != null:
 		var dread := 0.0 if title_open else 1.0 - smoothstep(78.0, 200.0, boat.position.distance_to(skull_position))
-		music.volume_db = -17.5 - weather * 6.2 + linear_to_db(maxf(0.0001, 1.0 - dread))
+		music.volume_db = -17.5 - weather * 6.2 + film_mix * 2.2 + linear_to_db(maxf(0.0001, 1.0 - dread))
 		skull_music.volume_db = -16.0 + linear_to_db(maxf(0.0001, dread))
 		if dread > 0.01 and not skull_music.playing:
 			skull_music.play()
@@ -1278,8 +1367,8 @@ func _physics_process(delta: float) -> void:
 	sea_rain.animate(camera.position, wind, time, weather)
 	var nearest_shore := Vector2(3000, 3000)
 	var shore_distance := 73.0 * 73.0
-	for site in ports:
-		var point := at(site) - Vector3(0, 0, 10) * ISLAND_SCALE
+	for coast in coast_positions:
+		var point := Vector3(coast.x, 0, coast.y)
 		var camera_distance := camera.position.distance_squared_to(point)
 		if camera_distance < shore_distance:
 			shore_distance = camera_distance
@@ -1329,14 +1418,9 @@ func update_camera(delta: float) -> void:
 		return
 	if not film.is_empty():
 		film.elapsed += delta
-		var line: int = film.line
 		var site: int = film.port
-		var target := at(ports[DEPARTURE_PORT]) + Vector3(0,1.4,-1.3) if site < 0 else at(ports[site]) - Vector3(0,-2.8,7)
-		var distance := 12.5 if site < 0 else (47.0 if site == 3 else 33.0)
-		var yaw := 0.43 + line * 0.44 if site < 0 else 1.27 + line * 0.51
-		yaw += float(film.elapsed) * 0.047
-		camera.position = target + forward(yaw) * distance + Vector3(0,5.7 + line * 1.45,0)
-		camera.look_at(target + Vector3.UP * (4.1 if site == 3 else 0.85))
+		var port := at(ports[DEPARTURE_PORT if site < 0 else site])
+		CINEMA.frame(camera, port, boat.position, site, film.line, film.elapsed)
 		return
 	if dock_view_index >= 0:
 		var port := at(ports[dock_view_index])
@@ -1442,6 +1526,8 @@ func revealed_port(index: int) -> bool:
 		return true
 	if index < 4:
 		return index <= state.chapter
+	if index == YARD_PORT:
+		return state.chapter >= 1
 	if index < 9:
 		return state.chapter >= 3
 	return state.chapter >= 4 and index <= 8 + state.dispatch
@@ -1728,8 +1814,10 @@ func bell_destination() -> String:
 
 func start_film(title: String, lines: Array, port: int, label: String) -> void:
 	speed = 0.0
+	boost_remaining = 0.0
 	film = {"title":title,"lines":lines,"port":port,"line":0,"label":label,"elapsed":0.0}
 	update_lamps()
+	update_camera(0.0)
 	hud.show_film()
 
 func advance_film(skip: bool = false) -> void:
@@ -1739,6 +1827,7 @@ func advance_film(skip: bool = false) -> void:
 		film.line += 1
 		film.elapsed = 0.0
 		update_lamps()
+		update_camera(0.0)
 		hud.show_film()
 		return
 	if film.port == -1:
@@ -1818,6 +1907,10 @@ func restore() -> void:
 	if active_postal_route().is_empty():
 		state.postal_route = ""
 		state.postal_observed = false
+	state.hull_condition = clampf(state.hull_condition, 20.0, 100.0)
+	if not YARD.PAINTS.has(state.hull_paint):
+		state.hull_paint = "original"
+	apply_hull_paint()
 	var stored: Array = saved.boat
 	if stored.size() == 2 and LIMITS.has_point(Vector2(stored[0], stored[1])):
 		boat.position = Vector3(stored[0], 0, stored[1])

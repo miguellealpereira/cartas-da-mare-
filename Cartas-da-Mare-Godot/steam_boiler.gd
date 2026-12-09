@@ -14,7 +14,7 @@ static func stoke(state: Dictionary, fuel: String) -> bool:
 	state.boiler_heat = minf(CAPACITY, state.boiler_heat + heat)
 	return true
 
-static func power(state: Dictionary, throttle: float, weather: float, upgraded: bool, delta: float) -> float:
+static func power(state: Dictionary, throttle: float, weather: float, upgraded: bool, delta: float, fuel_multiplier: float = 1.0) -> float:
 	if throttle < 0.01:
 		state.steam_pressure = move_toward(float(state.steam_pressure), 0.35 if state.boiler_heat > 0.0 else 0.0, delta * 0.22)
 		return 0.0
@@ -25,5 +25,5 @@ static func power(state: Dictionary, throttle: float, weather: float, upgraded: 
 		return 0.0
 	var efficiency := 0.79 if upgraded else 1.0
 	var cost := throttle * (0.30 + 0.70 * throttle) * (1.0 + weather * 0.29) * efficiency
-	state.boiler_heat = maxf(0.0, float(state.boiler_heat) - cost * delta)
+	state.boiler_heat = maxf(0.0, float(state.boiler_heat) - cost * fuel_multiplier * delta)
 	return lerpf(0.46, 1.0, float(state.steam_pressure))

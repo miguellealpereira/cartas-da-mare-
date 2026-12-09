@@ -137,6 +137,16 @@ func hills(center: Vector2, size_: float, tint: Color) -> void:
 
 func draw_island(port: Dictionary, index: int) -> void:
 	var center := coordinates(game.at(port))
+	if port.kind == "floating_yard":
+		var deck := Rect2(center + Vector2(-12, -6), Vector2(24, 12))
+		draw_rect(deck, Color("#a98055"))
+		draw_rect(deck, INK, false, 1.4)
+		draw_polyline(PackedVector2Array([center + Vector2(5, 4), center + Vector2(5, -11),
+			center + Vector2(-7, -11), center + Vector2(-7, -4)]), INK, 1.3, true)
+		draw_line(center + Vector2(0, 6), center + Vector2(0, 12), INK, 2.0, true)
+		add_caption(port.name, center, 14, INK, 16.3)
+		hits.append({"point": center, "id": "port%d" % index})
+		return
 	var land_center := center-Vector2(0,4)
 	var radius := Vector2(13.5, 9.0)
 	var points := outline(land_center,radius,index)

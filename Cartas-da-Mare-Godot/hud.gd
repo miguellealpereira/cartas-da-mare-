@@ -63,6 +63,10 @@ var scroll_finger := -1
 var scroll_grab := 0.0
 var active_scroll: ScrollContainer
 var film_card: PanelContainer
+var film_matte: Control
+var film_fade: ColorRect
+var film_transition: Tween
+var boost_button: Button
 var title_menu: VBoxContainer
 var play_button: Button
 var film_content: VBoxContainer
@@ -181,6 +185,9 @@ func _ready() -> void:
 	anchor_button = icon_action(navigation, preload("res://art/icon-anchor.svg"), "Baixar âncora", game.toggle_anchor)
 	anchor_button.toggle_mode = true
 	place(anchor_button, 0, 1, 0, 1, 158, -75, 214, -19)
+	boost_button = harbor_option(navigation, "", game.boost_engine)
+	boost_button.tooltip_text = "Forçar motor"
+	place(boost_button, 1, 1, 1, 1, -218, -136, -20, -88)
 	dock_button = action(navigation, "", game.interact)
 	place(dock_button, 1, 1, 1, 1, -218, -77, -20, -20)
 	notice_plate = hud_plate(0.5, 0, -224, 67, 224, 109)
@@ -280,10 +287,26 @@ func _ready() -> void:
 	harbor_scroll.add_child(harbor_content)
 	harbor_overlay.hide()
 
+	film_matte = Control.new()
+	film_matte.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layout.add_child(film_matte)
+	film_matte.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	for edge in [0.0, 1.0]:
+		var ribbon := ColorRect.new()
+		ribbon.color = Color("#080b0c")
+		ribbon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		film_matte.add_child(ribbon)
+		place(ribbon, 0, edge, 1, edge, 0, -42 if edge == 1.0 else 0, 0, 42 if edge == 0.0 else 0)
+	film_fade = ColorRect.new()
+	film_fade.color = Color("#080b0c")
+	film_fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	film_matte.add_child(film_fade)
+	film_fade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	film_matte.hide()
 	film_card = PanelContainer.new()
-	film_card.add_theme_stylebox_override("panel", printed_skin(PLAQUE, 18))
+	film_card.add_theme_stylebox_override("panel", style(Color("#0a0f12e8"), 0, 15))
 	layout.add_child(film_card)
-	place(film_card, 0.17, 1, 0.83, 1, 0, -197, 0, -18)
+	place(film_card, 0.18, 1, 0.82, 1, 0, -176, 0, -27)
 	film_content = VBoxContainer.new()
 	film_content.add_theme_constant_override("separation", 7)
 	film_card.add_child(film_content)
@@ -482,6 +505,15 @@ func refresh() -> void:
 	steam_label.text = "Vela auxiliar" if percent == 0 else ("Combustível baixo" if percent <= 18 else "Fornalha")
 	steam_label.modulate = Color("#ffa989") if percent <= 18 else Color.WHITE
 	steam_meter.level = game.fuel_seconds() / preload("res://steam_boiler.gd").CAPACITY
+	boost_button.visible = game.state.boarded and game.state.installed.has("boost")
+	boost_button.disabled = not game.boost_ready()
+	if game.boost_remaining > 0.0:
+		boost_button.text = "Motor forçado · %ds" % ceili(game.boost_remaining)
+	elif game.boost_cooldown > 0.0:
+		boost_button.text = "Resfriando · %ds" % ceili(game.boost_cooldown)
+	else:
+		boost_button.text = "Forçar motor"
+		boost_button.tooltip_text = "Exige pelo menos 12 de calor, 30% de casco e âncora recolhida."
 	anchor_button.set_pressed_no_signal(game.state.anchored)
 	anchor_button.tooltip_text = "Recolher âncora" if game.state.anchored else "Baixar âncora"
 	var action_data: Dictionary = game.nearby()
@@ -624,12 +656,24 @@ func close_title() -> void:
 
 func show_film() -> void:
 	stop_controls()
+	film_matte.show()
+	if film_transition != null:
+		film_transition.kill()
+	film_fade.modulate.a = 1.0
+	film_transition = create_tween()
+	film_transition.tween_property(film_fade, "modulate:a", 0.0, 0.60).set_trans(Tween.TRANS_SINE)
+
 	navigation.hide()
 	film_card.show()
 	clear_children(film_content)
-	film_content.add_child(label(game.film.label, 13, GOLD))
-	film_content.add_child(heading_label(game.film.title, 28, CREAM))
-	paragraph(film_content,game.film.lines[game.film.line],CREAM)
+	if game.film.line == 0:
+		var title := heading_label(game.film.title, 25, CREAM)
+		title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		film_content.add_child(title)
+	var captions := label(game.film.lines[game.film.line], 18, CREAM)
+	captions.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	captions.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	film_content.add_child(captions)
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_END
 	film_content.add_child(row)
@@ -637,6 +681,9 @@ func show_film() -> void:
 	action(row,"Continuar" if game.film.line + 1 < game.film.lines.size() else "Voltar ao mar",game.advance_film)
 
 func close_film() -> void:
+	if film_transition != null:
+		film_transition.kill()
+	film_matte.hide()
 	film_card.hide()
 	navigation.show()
 
@@ -907,11 +954,55 @@ func open_port(index: int) -> void:
 		harbor_option(harbor_content, "Entregar · " + route.title, game.finish_postal_route.bind(index))
 	if not game.available_postal_routes(index).is_empty():
 		harbor_option(harbor_content, "Escolher uma encomenda", show_postal_board.bind(index))
+	if site.kind == "floating_yard":
+		harbor_option(harbor_content, "Abrir oficina", open_yard.bind(index))
 	harbor_option(harbor_content, "Depósito de combustível", open_fuel_store.bind(index))
 	for i in site.people.size():
 		var npc: Dictionary = site.people[i]
 		harbor_option(harbor_content,npc.name+" · "+npc.role,talk_to.bind(index,i))
 	harbor_option(harbor_content,"Descansar até amanhecer",game.rest)
+
+func open_yard(index: int, tab: String = "Oficina") -> void:
+	stage_conversation(index, "Oficina de Zita", "", "zita")
+	harbor_transcript.offset_top = -386.0
+	var tabs := HBoxContainer.new()
+	tabs.add_theme_constant_override("separation", 7)
+	harbor_content.add_child(tabs)
+	for category in ["Oficina", "Pinturas"]:
+		var button := harbor_option(tabs, category, open_yard.bind(index, category))
+		button.disabled = category == tab
+	harbor_line(harbor_content, "%d moedas · Casco %d%%" % [game.state.coins, roundi(game.state.hull_condition)])
+	if tab == "Pinturas":
+		for id: String in game.YARD.PAINTS:
+			var item: Dictionary = game.YARD.PAINTS[id]
+			var owned: bool = game.state.owned_paints.has(id)
+			var worn: bool = game.state.hull_paint == id
+			var caption: String = item.name + (" · Em uso" if worn else (" · Aplicar" if owned else " · %d moedas" % item.cost))
+			var swatch := harbor_option(harbor_content, caption, use_yard_service.bind(index, tab, id))
+			swatch.disabled = worn or (not owned and game.state.coins < item.cost)
+			swatch.alignment = HORIZONTAL_ALIGNMENT_LEFT
+			var icon := GradientTexture2D.new()
+			icon.gradient = Gradient.new()
+			icon.gradient.colors = PackedColorArray([item.color, item.color.darkened(0.28)])
+			icon.width = 26
+			icon.height = 20
+			swatch.icon = icon
+	else:
+		var price: int = game.repair_price()
+		harbor_option(harbor_content, "Casco íntegro" if price == 0 else "Reparar casco · %d moedas" % price,
+			use_yard_service.bind(index, tab, "repair")).disabled = price == 0 or game.state.coins < price
+		var installed: bool = game.state.installed.has("boost")
+		harbor_option(harbor_content, "Reforço instalado" if installed else "Reforço do motor · %d moedas" % game.YARD.BOOST_PRICE,
+			use_yard_service.bind(index, tab, "boost")).disabled = installed or game.state.coins < game.YARD.BOOST_PRICE
+		harbor_line(harbor_content, "Força extra por 5 s. Gasta mais combustível e precisa esfriar.")
+		if not game.state.yard_supplies:
+			harbor_option(harbor_content, "Entregar 2 lenhas · Receber 6 moedas",
+				use_yard_service.bind(index, tab, "supplies")).disabled = game.state.wood < 2
+	harbor_option(harbor_content, "Voltar ao cais", open_port.bind(index))
+
+func use_yard_service(index: int, tab: String, service: String) -> void:
+	if game.yard_service(service):
+		open_yard(index, tab)
 
 func boiler_percent() -> int:
 	return ceili(game.fuel_seconds() * 100.0 / preload("res://steam_boiler.gd").CAPACITY)
@@ -993,6 +1084,8 @@ func talk_to(index: int, person: int) -> void:
 func port_services(index: int, dialogue: VBoxContainer) -> void:
 	var site: Dictionary = game.ports[index]
 	match site.kind:
+		"floating_yard":
+			harbor_option(dialogue, "Abrir oficina", open_yard.bind(index))
 		"workshop":
 			harbor_line(dialogue,"Madeira no porão: %d."%game.state.wood)
 			for item in game.data.upgrades:
@@ -1130,7 +1223,9 @@ func move_scrollbar(screen_y: float) -> void:
 		bar.value = lerpf(bar.min_value, bar.max_value - bar.page, progress)
 
 func over_boiler_controls(point: Vector2) -> bool:
-	return steam_button.visible and (steam_button.get_global_rect().has_point(point) or hold_button.get_global_rect().has_point(point))
+	return (steam_button.visible and steam_button.get_global_rect().has_point(point)) \
+		or (hold_button.visible and hold_button.get_global_rect().has_point(point)) \
+		or (boost_button.visible and boost_button.get_global_rect().has_point(point))
 
 func _input(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_cancel"):

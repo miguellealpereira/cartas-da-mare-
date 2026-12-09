@@ -241,6 +241,21 @@
           "line": "“Há dias que chove aqui. Pelo rádio, o resto do arquipélago jura que viu o sol. Saia pelo mesmo canal iluminado por onde entrou.”"
         }
       ]
+    },
+    {
+      "name": "Estaleiro Flutuante das Marés",
+      "x": 0.98,
+      "y": 0.86,
+      "roof": "#94604a",
+      "kind": "floating_yard",
+      "people": [
+        {
+          "id": "zita",
+          "name": "Zita",
+          "role": "Mecânica naval",
+          "line": "“Esse estaleiro veio em dois pontões. O terceiro nunca chegou. Fizemos dele um lugar inteiro mesmo assim.”"
+        }
+      ]
     }
   ],
   "supplies": [
