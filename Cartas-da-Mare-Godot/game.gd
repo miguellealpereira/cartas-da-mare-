@@ -363,12 +363,13 @@ func view_dock(index: int, resident: String = "") -> void:
 	dock_stage.rotation.y = 0.34
 	dock_stage.visible = not resident.is_empty()
 	if dock_stage.visible:
-		var extension := "svg" if resident in ["lidia", "zita"] else "webp"
+		var extension := "svg" if resident == "lidia" else "webp"
 		var portrait_path := "res://art/residents/%s.%s" % [resident, extension]
 		var portrait: Texture2D = load(portrait_path) if ResourceLoader.exists(portrait_path) else null
 		dock_art.albedo_texture = portrait
 		dock_stage.visible = portrait != null
-		dock_art.albedo_color = Color("#fff0db").lerp(Color("#9daec6"),current_weather()*0.55)
+		var warmth := Color("#ffeed0") if resident == "zita" else Color("#fff0db")
+		dock_art.albedo_color = warmth.lerp(Color("#9daec6"), current_weather() * 0.48)
 	if changed:
 		update_camera(0.0)
 

@@ -304,9 +304,22 @@ func _ready() -> void:
 	film_fade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	film_matte.hide()
 	film_card = PanelContainer.new()
-	film_card.add_theme_stylebox_override("panel", style(Color("#0a0f12e8"), 0, 15))
+	var subtitle_fade := GradientTexture2D.new()
+	subtitle_fade.width = 16
+	subtitle_fade.height = 128
+	subtitle_fade.fill_from = Vector2.ZERO
+	subtitle_fade.fill_to = Vector2.DOWN
+	subtitle_fade.gradient = Gradient.new()
+	subtitle_fade.gradient.colors = PackedColorArray([Color("#080d1100"), Color("#080d11ed")])
+	var subtitle_background := StyleBoxTexture.new()
+	subtitle_background.texture = subtitle_fade
+	subtitle_background.content_margin_left = 170
+	subtitle_background.content_margin_right = 170
+	subtitle_background.content_margin_top = 20
+	subtitle_background.content_margin_bottom = 6
+	film_card.add_theme_stylebox_override("panel", subtitle_background)
 	layout.add_child(film_card)
-	place(film_card, 0.18, 1, 0.82, 1, 0, -176, 0, -27)
+	place(film_card, 0, 1, 1, 1, 0, -161, 0, -30)
 	film_content = VBoxContainer.new()
 	film_content.add_theme_constant_override("separation", 7)
 	film_card.add_child(film_content)
@@ -669,16 +682,20 @@ func show_film() -> void:
 	if game.film.line == 0:
 		var title := heading_label(game.film.title, 25, CREAM)
 		title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		shaded_label(title)
 		film_content.add_child(title)
 	var captions := label(game.film.lines[game.film.line], 18, CREAM)
 	captions.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	captions.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	shaded_label(captions)
 	film_content.add_child(captions)
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_END
 	film_content.add_child(row)
-	harbor_option(row, "Pular cena", game.advance_film.bind(true))
-	action(row,"Continuar" if game.film.line + 1 < game.film.lines.size() else "Voltar ao mar",game.advance_film)
+	var skip := harbor_option(row, "Pular cena", game.advance_film.bind(true))
+	skip.add_theme_stylebox_override("normal", StyleBoxEmpty.new())
+	var proceed := harbor_option(row, "Continuar →" if game.film.line + 1 < game.film.lines.size() else "Voltar ao mar →", game.advance_film)
+	proceed.add_theme_stylebox_override("normal", style(Color("#252e29e8"), 4, 9, RIM))
 
 func close_film() -> void:
 	if film_transition != null:
@@ -964,14 +981,18 @@ func open_port(index: int) -> void:
 
 func open_yard(index: int, tab: String = "Oficina") -> void:
 	stage_conversation(index, "Oficina de Zita", "", "zita")
-	harbor_transcript.offset_top = -386.0
+	harbor_transcript.offset_top = -420.0
 	var tabs := HBoxContainer.new()
 	tabs.add_theme_constant_override("separation", 7)
 	harbor_content.add_child(tabs)
 	for category in ["Oficina", "Pinturas"]:
 		var button := harbor_option(tabs, category, open_yard.bind(index, category))
 		button.disabled = category == tab
-	harbor_line(harbor_content, "%d moedas · Casco %d%%" % [game.state.coins, roundi(game.state.hull_condition)])
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		button.add_theme_stylebox_override("disabled", printed_skin(TICKET, 9))
+		button.add_theme_color_override("font_disabled_color", BROWN)
+	var balance := label("%d moedas     /     Casco %d%%" % [game.state.coins, roundi(game.state.hull_condition)], 16, GOLD)
+	harbor_content.add_child(balance)
 	if tab == "Pinturas":
 		for id: String in game.YARD.PAINTS:
 			var item: Dictionary = game.YARD.PAINTS[id]
