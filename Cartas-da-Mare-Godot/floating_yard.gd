@@ -26,6 +26,7 @@ static func build(game: Node3D, island: Node3D) -> void:
 			[0.05, 1.35, 2.1, 2.1, 1.38, 0.05], metal, 12)
 		for z in [-12.6, -7.6, -2.6]:
 			frame.taper([Vector3(x, -0.18, z - 0.22), Vector3(x, -0.18, z + 0.22)], [2.18, 2.18], rust, 10)
+	frame.box(Vector3(0, 0.70, -8.08), Vector3(20.96, 0.20, 13.88), wood.darkened(0.22))
 	for n in 28:
 		var z := -14.8 + n * 0.49
 		frame.box(Vector3(0, 0.87, z), Vector3(21.0, 0.23, 0.47), wood.darkened(float(n % 5) * 0.035))
@@ -70,6 +71,12 @@ static func build_workshop(game: Node3D, island: Node3D) -> void:
 	var roof := Color("#a3664f")
 	var steel := Color("#3c4844")
 	var joinery := CRAFT.new()
+	joinery.box(Vector3(-5.1, 2.53, -12.70), Vector3(9.14, 3.00, 0.10), wall)
+	joinery.box(Vector3(-9.70, 2.53, -8.10), Vector3(0.10, 3.00, 9.15), wall)
+	joinery.box(Vector3(-0.50, 2.53, -8.10), Vector3(0.10, 3.00, 9.15), wall)
+	joinery.box(Vector3(-7.6, 2.53, -3.50), Vector3(4.18, 3.00, 0.11), wall)
+	joinery.box(Vector3(-1.4, 2.53, -3.50), Vector3(1.88, 3.00, 0.11), wall)
+	joinery.box(Vector3(-4.55, 3.72, -3.5), Vector3(2.11, 0.60, 0.12), wall)
 	for j in 11:
 		var y := 1.13 + j * 0.27
 		var board := wall.lightened(fmod(j * 0.037, 0.16))
@@ -90,9 +97,16 @@ static func build_workshop(game: Node3D, island: Node3D) -> void:
 	joinery.box(Vector3(-4.53, 2.05, -3.66), Vector3(1.81, 2.1, 0.21), steel)
 	for z: float in [-12.9, -3.28]:
 		var outward := Vector3.FORWARD if z < -8.0 else Vector3.BACK
-		joinery.triangle(Vector3(-10.0, 4.27, z), Vector3(-5.10, 6.0, z),
-			Vector3(-0.22, 4.27, z), wall.darkened(0.05), outward)
+		joinery.triangle(Vector3(-10.0, 4.12, z), Vector3(-5.10, 6.035, z),
+			Vector3(-0.22, 4.12, z), wall.darkened(0.05), outward)
 	for side: float in [-1.0, 1.0]:
+		var ridge_under := Vector3(-5.10, 5.99, -13.25)
+		var eave_under := Vector3(-5.10 + side * 5.19, 4.15, -13.25)
+		var lengthwise := Vector3.BACK * 10.52
+		joinery.quad(ridge_under, eave_under, eave_under + lengthwise, ridge_under + lengthwise, roof.darkened(0.30), Vector3.DOWN)
+		joinery.quad(ridge_under, ridge_under + Vector3.UP * 0.09, eave_under + Vector3.UP * 0.09, eave_under, trim, Vector3.FORWARD)
+		joinery.quad(ridge_under + lengthwise, eave_under + lengthwise, eave_under + lengthwise + Vector3.UP * 0.09,
+			ridge_under + lengthwise + Vector3.UP * 0.09, trim, Vector3.BACK)
 		for i in 24:
 			var z := -13.25 + i * 0.438
 			var ridge := Vector3(-5.1, 6.08, z)

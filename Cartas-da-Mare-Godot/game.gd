@@ -119,6 +119,7 @@ var beam_finish: ShaderMaterial
 var restored_beacon: Material
 var pilot_beacon: Material
 var dock_stage: Node3D
+var floating_yard: Node3D
 var dock_portrait: MeshInstance3D
 var dock_art: StandardMaterial3D
 var dock_view_index := -1
@@ -208,7 +209,7 @@ func _ready() -> void:
 	camera.fov = 67
 	lookout = 1.0 if state.panorama else 0.0
 	camera_look = boat.position + forward(heading) * 3.0 + Vector3.UP * 1.35
-	camera.near = 0.30
+	camera.near = 0.62
 	camera.far = 820
 	add_child(camera)
 	camera.make_current()
@@ -324,6 +325,7 @@ func build_dock_stage() -> void:
 		block(dock_stage,Vector3(x,0.42,0.07),Vector3(0.31,0.36,0.35),"#554837")
 	block(dock_stage,Vector3(0,4.36,0.02),Vector3(3.54,0.26,0.45),"#816c50")
 	var trim := DOCK_CRAFT.new()
+	trim.box(Vector3(0, 4.44, -0.12), Vector3(3.84, 0.12, 1.02), Color("#354e4e"))
 	var shingles := [Color("#416367"), Color("#547777"), Color("#4b6869")]
 	for row in 4:
 		for column in 14:
@@ -337,7 +339,7 @@ func build_dock_stage() -> void:
 		trim.box(Vector3(side * 1.61, 1.11, 0.07), Vector3(0.25, 0.14, 0.34), Color("#4b6262"))
 	DOCK_CRAFT.attach(self, dock_stage, trim.finish(), "Telhas e ferragens do cais", 0.37)
 	for n in 7:
-		block(dock_stage,Vector3(0,.71,-0.30+n*.20),Vector3(3.53,.17,.19),"#9a7853")
+		block(dock_stage,Vector3(0,.71,-0.30+n*.20),Vector3(3.53,.17,.201),"#9a7853")
 	dock_art = StandardMaterial3D.new()
 	dock_art.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	dock_art.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
@@ -359,8 +361,7 @@ func view_dock(index: int, resident: String = "") -> void:
 	speed = 0.0
 	chasing = false
 	water_drift_velocity = Vector3.ZERO
-	dock_stage.position = at(ports[index])+Vector3(-1.87,0,4.95) * ISLAND_SCALE
-	dock_stage.rotation.y = 0.34
+	position_dock_stage(index)
 	dock_stage.visible = not resident.is_empty()
 	if dock_stage.visible:
 		var extension := "svg" if resident == "lidia" else "webp"
@@ -372,6 +373,15 @@ func view_dock(index: int, resident: String = "") -> void:
 		dock_art.albedo_color = warmth.lerp(Color("#9daec6"), current_weather() * 0.48)
 	if changed:
 		update_camera(0.0)
+
+func position_dock_stage(index: int) -> void:
+	var offset := Vector3(-1.87, 0, 4.95)
+	dock_stage.rotation = Vector3(0, 0.34, 0)
+	if index == YARD_PORT:
+		dock_stage.global_position = floating_yard.to_global(offset)
+		dock_stage.global_basis = floating_yard.global_basis.orthonormalized() * Basis(Vector3.UP, 0.34)
+	else:
+		dock_stage.position = at(ports[index]) + offset * ISLAND_SCALE
 
 func leave_dock() -> void:
 	if dock_view_index < 0:
@@ -473,6 +483,8 @@ func build_sky() -> void:
 	lighting.rotation_degrees = Vector3(-42, -36, 0)
 	lighting.light_color = Color("#ffe1b7")
 	lighting.directional_shadow_max_distance = 95
+	lighting.shadow_bias = 0.14
+	lighting.shadow_normal_bias = 1.35
 	add_child(lighting)
 
 func build_sea() -> void:
@@ -530,6 +542,7 @@ func build_port(port: Dictionary, index: int) -> void:
 	island.scale = Vector3.ONE * ISLAND_SCALE
 	add_child(island)
 	if port.kind == "floating_yard":
+		floating_yard = island
 		YARD.build(self, island)
 		return
 	harbor_collision.add_coast(LANDSCAPE.coast(self, island, index))
@@ -999,6 +1012,28 @@ func float_hull(delta: float, direction: Vector3) -> void:
 	float_body.rotation.z = pose.y
 	update_mooring()
 
+func float_estaleiro(delta: float) -> void:
+	var home := at(ports[YARD_PORT])
+	var weather := current_weather()
+	var heights := Vector4.ZERO
+	for corner in 4:
+		var offset := Vector2(-9.0 if corner % 2 == 0 else 9.0, -11.0 if corner < 2 else 1.0) * ISLAND_SCALE
+		var sample := home + Vector3(offset.x, 0, offset.y)
+		# A moored platform rides the same swell but averages it over both pontoons.
+		heights[corner] = OCEAN.height(Vector2(sample.x, sample.z), time, weather, wave_exposure(sample), float(title_open))
+	var aft := (heights.x + heights.y) * 0.5
+	var fore := (heights.z + heights.w) * 0.5
+	var port := (heights.x + heights.z) * 0.5
+	var starboard := (heights.y + heights.w) * 0.5
+	var blend := 1.0 - exp(-delta * 3.1) if delta > 0.0 else 1.0
+	floating_yard.position.y = lerpf(floating_yard.position.y, (aft + fore) * 0.5, blend)
+	floating_yard.rotation.x = lerpf(floating_yard.rotation.x,
+		clampf(atan2(aft - fore, 12.0 * ISLAND_SCALE), -0.09, 0.09), blend)
+	floating_yard.rotation.z = lerpf(floating_yard.rotation.z,
+		clampf(atan2(starboard - port, 18.0 * ISLAND_SCALE), -0.09, 0.09), blend)
+	if dock_view_index == YARD_PORT:
+		position_dock_stage(YARD_PORT)
+
 func update_wake(direction: Vector3) -> void:
 	while not trail_history.is_empty() and time - trail_history.back().z > WAKE_LIFETIME:
 		trail_history.pop_back()
@@ -1280,6 +1315,7 @@ func _physics_process(delta: float) -> void:
 		and state.boiler_heat > 0.0 and not on_emergency_sail
 	var direction := forward(heading)
 	float_hull(delta,direction)
+	float_estaleiro(delta)
 	swing_lamp(delta)
 	update_skull_storm(delta)
 	update_hull_waterline()

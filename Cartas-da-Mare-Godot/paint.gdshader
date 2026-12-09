@@ -13,7 +13,9 @@ void vertex() {
 
 void fragment() {
 	float flecks = fract(sin(dot(floor(local_point * 30.0), vec3(12.9898, 47.23, 78.233))) * 43758.54);
-	float seams = smoothstep(0.91, 0.98, fract(local_point.y * 3.8 + flecks * 0.03));
+	float seam_phase = abs(fract(local_point.y * 3.8 + 0.5) - 0.5);
+	float seam_width = min(0.15, fwidth(local_point.y * 3.8));
+	float seams = 1.0 - smoothstep(0.025, 0.045 + seam_width, seam_phase);
 	float pixel_span = length(fwidth(local_point));
 	float fleck_gain = 1.0 - smoothstep(0.012, 0.052, pixel_span);
 	float seam_gain = 1.0 - smoothstep(0.021, 0.12, pixel_span);
