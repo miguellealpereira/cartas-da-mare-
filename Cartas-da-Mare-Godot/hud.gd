@@ -66,6 +66,7 @@ var film_card: PanelContainer
 var film_matte: Control
 var film_fade: ColorRect
 var film_transition: Tween
+var film_pause_button: Button
 var boost_button: Button
 var title_menu: VBoxContainer
 var play_button: Button
@@ -291,6 +292,14 @@ func _ready() -> void:
 	film_matte.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	layout.add_child(film_matte)
 	film_matte.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var paper_light := ColorRect.new()
+	paper_light.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var finish := ShaderMaterial.new()
+	finish.shader = preload("res://art/stop_motion.gdshader")
+	finish.set_shader_parameter("paper", ATLAS_GRAIN)
+	paper_light.material = finish
+	film_matte.add_child(paper_light)
+	paper_light.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	for edge in [0.0, 1.0]:
 		var ribbon := ColorRect.new()
 		ribbon.color = Color("#080b0c")
@@ -701,10 +710,18 @@ func show_film() -> void:
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_END
 	film_content.add_child(row)
+	var pause := harbor_option(row, "Reproduzir" if game.film.paused else "Pausar", func(): toggle_film_playback())
+	film_pause_button = pause
 	var skip := harbor_option(row, "Pular cena", game.advance_film.bind(true))
 	skip.add_theme_stylebox_override("normal", StyleBoxEmpty.new())
 	var proceed := harbor_option(row, "Continuar →" if game.film.line + 1 < game.film.lines.size() else "Voltar ao mar →", game.advance_film)
 	proceed.add_theme_stylebox_override("normal", style(Color("#252e29e8"), 4, 9, RIM))
+
+func toggle_film_playback() -> void:
+	if game.film.is_empty():
+		return
+	game.film.paused = not game.film.paused
+	film_pause_button.text = "Reproduzir" if game.film.paused else "Pausar"
 
 func close_film() -> void:
 	if film_transition != null:

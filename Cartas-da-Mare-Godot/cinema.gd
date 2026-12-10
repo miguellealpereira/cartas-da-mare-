@@ -1,7 +1,13 @@
 extends RefCounted
 
+const FRAME_DURATION := 1.0 / 8.0
+
+static func caption_duration(line: String) -> float:
+	return maxf(4.0, 1.75 + float(line.length()) / 14.0)
+
 static func frame(camera: Camera3D, port: Vector3, boat: Vector3, site: int, shot: int, elapsed: float) -> void:
-	var t := 1.0 - exp(-elapsed / 4.2)
+	var exposed := floorf(elapsed / FRAME_DURATION) * FRAME_DURATION
+	var t := 1.0 - exp(-exposed / 4.2)
 	var foreground := boat.lerp(port, 0.3)
 	var look := port + Vector3(-2.0, 2.4, -5.5)
 	if site == 3:

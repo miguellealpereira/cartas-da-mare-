@@ -162,6 +162,7 @@ var save_timer := 0.0
 var clock_timer := 0.0
 var film: Dictionary
 var film_mix := 0.0
+var film_frame_debt := 0.0
 var chasing := false
 
 func _ready() -> void:
@@ -1283,6 +1284,19 @@ func update_hull_waterline() -> void:
 func _physics_process(delta: float) -> void:
 	if hud == null:
 		return
+	if not film.is_empty() and delta > 0.0:
+		if film.paused:
+			return
+		film.elapsed += delta
+		if film.elapsed >= CINEMA.caption_duration(film.lines[film.line]):
+			advance_film()
+			return
+		film_frame_debt += delta
+		if film_frame_debt + 0.00001 < CINEMA.FRAME_DURATION:
+			return
+		var frames := floorf((film_frame_debt + 0.00001) / CINEMA.FRAME_DURATION)
+		delta = frames * CINEMA.FRAME_DURATION
+		film_frame_debt = maxf(0.0, film_frame_debt - delta)
 	time += delta
 	skull_weather = 0.0 if title_open else 0.96 * (1.0 - smoothstep(93.0, 166.0, boat.position.distance_to(skull_position)))
 	var paused: bool = title_open or not state.boarded or not film.is_empty() or hud.modal_open()
@@ -1454,7 +1468,6 @@ func update_camera(delta: float) -> void:
 		camera.fov = 53.0
 		return
 	if not film.is_empty():
-		film.elapsed += delta
 		var site: int = film.port
 		var port := at(ports[DEPARTURE_PORT if site < 0 else site])
 		CINEMA.frame(camera, port, boat.position, site, film.line, film.elapsed)
@@ -1852,7 +1865,8 @@ func bell_destination() -> String:
 func start_film(title: String, lines: Array, port: int, label: String) -> void:
 	speed = 0.0
 	boost_remaining = 0.0
-	film = {"title":title,"lines":lines,"port":port,"line":0,"label":label,"elapsed":0.0}
+	film_frame_debt = 0.0
+	film = {"title":title,"lines":lines,"port":port,"line":0,"label":label,"elapsed":0.0,"paused":false}
 	update_lamps()
 	update_camera(0.0)
 	hud.show_film()
@@ -1860,6 +1874,7 @@ func start_film(title: String, lines: Array, port: int, label: String) -> void:
 func advance_film(skip: bool = false) -> void:
 	if film.is_empty():
 		return
+	film_frame_debt = 0.0
 	if not skip and film.line + 1 < film.lines.size():
 		film.line += 1
 		film.elapsed = 0.0
