@@ -227,19 +227,19 @@ func _ready() -> void:
 		beach_audio = ambient_loop(preload("res://audio/beach.ogg"), -70.0)
 		rain_audio = ambient_loop(preload("res://audio/rain.ogg"), -70.0)
 		music = AudioStreamPlayer.new()
-		var melody: AudioStreamOggVorbis = preload("res://audio/mystical-piano.ogg")
+		var melody: AudioStreamOggVorbis = preload("res://audio/long-stroll.ogg")
 		melody.loop = true
 		music.stream = melody
 		music.volume_db = -17.5
 		add_child(music)
 		title_music = AudioStreamPlayer.new()
-		var theme: AudioStreamOggVorbis = preload("res://arrival.ogg")
+		var theme: AudioStreamOggVorbis = preload("res://audio/floating-cities.ogg")
 		theme.loop = true
 		title_music.stream = theme
 		title_music.volume_db = -14.0
 		add_child(title_music)
 		skull_music = AudioStreamPlayer.new()
-		var approach := preload("res://caveira-theme.ogg")
+		var approach := preload("res://audio/dark-walk.ogg")
 		approach.loop = true
 		skull_music.stream = approach
 		add_child(skull_music)

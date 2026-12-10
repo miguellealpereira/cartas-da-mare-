@@ -629,6 +629,7 @@ func open_options() -> void:
 	graphics_row("Limite de FPS", "fps", ["30 FPS", "60 FPS"], [30, 60], game.frame_limit)
 	graphics_row("Suavizar bordas", "antialiasing", ["Desligado", "MSAA 2×"], [0, 1], int(game.smooth_edges))
 	graphics_row("Sombras do sol", "shadows", ["Desligadas", "Ligadas"], [0, 1], int(game.cast_sun_shadows))
+	action(content, "Créditos da trilha sonora", show_music_credits)
 	if not game.title_open:
 		var exit_actions := HBoxContainer.new()
 		exit_actions.alignment = BoxContainer.ALIGNMENT_END
@@ -636,6 +637,14 @@ func open_options() -> void:
 		content.add_child(exit_actions)
 		action(exit_actions, "Voltar ao menu", game.return_to_title)
 		action(exit_actions, "Sair do jogo", game.quit_game)
+
+func show_music_credits() -> void:
+	open_panel("CRÉDITOS", "Trilha sonora")
+	paragraph(content, "Floating Cities, Long Stroll e Dark Walk, de Kevin MacLeod (incompetech.com).")
+	paragraph(content, "Licença CC BY 4.0. Formato e volume adaptados para o jogo.")
+	action(content, "Catálogo Incompetech", OS.shell_open.bind("https://incompetech.com/music/royalty-free/"))
+	action(content, "Licença Creative Commons", OS.shell_open.bind("https://creativecommons.org/licenses/by/4.0/"))
+	action(content, "Voltar às opções", open_options)
 
 func graphics_row(title: String, key: String, captions: Array, values: Array, selected: int) -> void:
 	var row := HBoxContainer.new()
