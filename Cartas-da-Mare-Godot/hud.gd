@@ -508,7 +508,7 @@ func refresh() -> void:
 		var pointers := ["↑","↗","→","↘","↓","↙","←","↖"]
 		var index := posmod(roundi(rotation / (PI / 4.0)), 8)
 		suffix = "%s  %s · %d m" % [pointers[index], goal.name, roundi(target.length())]
-	route_label.text = suffix
+	route_label.text = ("ADM  ·  " if game.admin_active() else "") + suffix
 	view_button.tooltip_text = "Vista próxima" if game.state.panorama else "Câmera panorâmica"
 	clock_hours = game.state.clock
 	clock_dial.queue_redraw()
@@ -640,12 +640,88 @@ func open_options() -> void:
 	graphics_row("Sombras do sol", "shadows", ["Desligadas", "Ligadas"], [0, 1], int(game.cast_sun_shadows))
 	action(content, "Créditos da trilha sonora", show_music_credits)
 	if not game.title_open:
+		action(content, "Painel ADM" if game.admin_unlocked() else "Ativar acesso de teste", open_admin)
 		var exit_actions := HBoxContainer.new()
 		exit_actions.alignment = BoxContainer.ALIGNMENT_END
 		exit_actions.add_theme_constant_override("separation", 10)
 		content.add_child(exit_actions)
 		action(exit_actions, "Voltar ao menu", game.return_to_title)
 		action(exit_actions, "Sair do jogo", game.quit_game)
+
+func open_admin() -> void:
+	navigation.hide()
+	open_panel("FERRAMENTAS DE TESTE", "Painel ADM")
+	if not game.admin_unlocked():
+		var code := LineEdit.new()
+		code.placeholder_text = "Código de acesso"
+		code.secret = true
+		code.custom_minimum_size.y = 46
+		content.add_child(code)
+		var feedback := label("", 16, RUST)
+		content.add_child(feedback)
+		var unlock := func():
+			if game.unlock_admin(code.text):
+				open_admin()
+			else:
+				feedback.text = "Código inválido ou acesso indisponível."
+		action(content, "Ativar", unlock)
+		code.text_submitted.connect(func(_value: String): unlock.call())
+	elif not game.admin_active():
+		paragraph(content, "As mudanças desta sessão são descartadas ao encerrar o teste.")
+		action(content, "Iniciar sessão de teste", func():
+			if game.begin_admin_test():
+				open_admin()
+		)
+	else:
+		var speed_label := label("Velocidade do barco · %.2f×" % game.test_speed, 18, BROWN)
+		content.add_child(speed_label)
+		var throttle := HSlider.new()
+		throttle.min_value = 0.25
+		throttle.max_value = 3.0
+		throttle.step = 0.25
+		throttle.value = game.test_speed
+		throttle.custom_minimum_size.y = 42
+		content.add_child(throttle)
+		throttle.value_changed.connect(func(value: float):
+			game.test_speed = value
+			speed_label.text = "Velocidade do barco · %.2f×" % value
+		)
+		action(content, "Combustível infinito · " + ("Ligado" if game.test_infinite_fuel else "Desligado"), func():
+			game.test_infinite_fuel = not game.test_infinite_fuel
+			open_admin()
+		)
+		var weather := HBoxContainer.new()
+		content.add_child(weather)
+		for option in [["Clima natural", -1.0], ["Mar calmo", 0.0], ["Tempestade", 1.0]]:
+			action(weather, option[0], set_admin_weather.bind(option[1])).disabled = game.test_weather == option[1]
+		var shift := HBoxContainer.new()
+		content.add_child(shift)
+		action(shift, "Meio-dia", set_admin_clock.bind(12.0))
+		action(shift, "Noite", set_admin_clock.bind(22.0))
+		action(shift, "+10 moedas", func():
+			game.state.coins += 10
+			notice("Saldo de teste · %d moedas" % game.state.coins)
+			close_modal()
+		)
+		var ports := OptionButton.new()
+		ports.custom_minimum_size.y = 45
+		for port: Dictionary in game.ports:
+			ports.add_item(port.name)
+		content.add_child(ports)
+		action(content, "Ir para o cais selecionado", func():
+			if game.admin_jump(ports.selected):
+				close_modal()
+		)
+		action(content, "Encerrar teste e voltar à campanha", game.end_admin_test)
+	action(content, "Voltar às opções", open_options)
+
+func set_admin_weather(value: float) -> void:
+	game.test_weather = value
+	open_admin()
+
+func set_admin_clock(value: float) -> void:
+	game.state.clock = value
+	close_modal()
 
 func show_music_credits() -> void:
 	open_panel("CRÉDITOS", "Trilha sonora")

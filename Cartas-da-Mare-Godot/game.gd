@@ -6,6 +6,8 @@ const NIGHT_FOG = preload("res://night_fog.gd")
 const OCEAN = preload("res://ocean_waves.gd")
 const SAVE_SYSTEM = preload("res://save_system.gd")
 const SAVE_PATH = "user://cartas.json"
+const ADMIN_FILE = "user://cartas-admin.key"
+const ADMIN_KEY_HASH = "3e79fe2025f48d01a568229a80a1797e6c51a813b608f8dba461c1d4232fa169"
 const PAINT = preload("res://paint.gdshader")
 const SEA = preload("res://sea.gdshader")
 const SKY = preload("res://sky.gdshader")
@@ -65,6 +67,10 @@ const INITIAL_STATE := {
 	"guide_started": false, "known_ports": [], "known_fauna": [], "known_errands": [], "guide_seen": []
 }
 var state := INITIAL_STATE.duplicate(true)
+var admin_snapshot: Dictionary
+var test_speed := 1.0
+var test_infinite_fuel := false
+var test_weather := -1.0
 var save_message := ""
 var save_blocked := false
 var save_error_reported := false
@@ -1075,6 +1081,10 @@ func update_wake(direction: Vector3) -> void:
 	sea_material.set_shader_parameter("speed_foam", current.w if moving else 0.0)
 
 func update_weather(delta: float) -> void:
+	if test_weather >= 0.0:
+		state.weather = test_weather
+		state.storm_target = test_weather
+		return
 	state.weather_timer -= delta
 	if state.weather_timer <= 0.0:
 		if state.storm_target > 0.0:
@@ -1212,10 +1222,12 @@ func sail(steering: Vector2, delta: float) -> void:
 	# A lateral command from rest also supplies minimal forward thrust.
 	if throttle >= 0.0:
 		throttle = maxf(throttle, absf(rudder) * 0.23)
+	if test_infinite_fuel:
+		state.boiler_heat = BOILER.CAPACITY
 	var demand := throttle
 	if state.steam_economy:
 		demand *= 0.66
-	var forward_limit := 17.5 if state.installed.has("engine") else 12.5
+	var forward_limit := (17.5 if state.installed.has("engine") else 12.5) * test_speed
 	var facing := forward(heading)
 	var powered := absf(throttle) > 0.001
 	var resistance := hull_thrust_factor(facing if throttle >= 0.0 else -facing)
@@ -1985,8 +1997,73 @@ func restore() -> void:
 	heading = saved.heading
 	camera_heading = heading
 
+func admin_unlocked() -> bool:
+	return valid_admin_code(FileAccess.get_file_as_string(ADMIN_FILE))
+
+func valid_admin_code(value: String) -> bool:
+	var code := value.strip_edges().to_lower().replace("-", "")
+	return code.length() == 24 and code.sha256_text() == ADMIN_KEY_HASH
+
+func unlock_admin(value: String) -> bool:
+	if not valid_admin_code(value):
+		return false
+	var file := FileAccess.open(ADMIN_FILE, FileAccess.WRITE)
+	if file == null:
+		return false
+	file.store_string(value.strip_edges())
+	return file.get_error() == OK
+
+func admin_active() -> bool:
+	return not admin_snapshot.is_empty()
+
+func begin_admin_test() -> bool:
+	if admin_active() or title_open or not film.is_empty() or not admin_unlocked():
+		return false
+	save_game()
+	admin_snapshot = {"state": state.duplicate(true), "position": boat.position, "heading": heading}
+	hud.refresh()
+	return true
+
+func end_admin_test() -> void:
+	if not admin_active():
+		return
+	hud.close_modal()
+	state = admin_snapshot.state
+	boat.position = admin_snapshot.position
+	heading = admin_snapshot.heading
+	admin_snapshot.clear()
+	test_speed = 1.0
+	test_infinite_fuel = false
+	test_weather = -1.0
+	boost_remaining = 0.0
+	boost_cooldown = 0.0
+	speed = 0.0
+	water_drift_velocity = Vector3.ZERO
+	courier.visible = not state.boarded
+	apply_hull_paint()
+	update_lamps()
+	hud.refresh()
+
+func admin_jump(port: int) -> bool:
+	if not admin_active() or port < 0 or port >= ports.size():
+		return false
+	var destination := at(ports[port])
+	for offset in [Vector3(3.7, 0, 7.8), Vector3(-3.7, 0, 7.8), Vector3(0, 0, 12.0)]:
+		var candidate: Vector3 = destination + offset
+		if can_sail(candidate, false):
+			state.boarded = true
+			state.anchored = false
+			courier.hide()
+			boat.position = candidate
+			state.target = "port%d" % port
+			speed = 0.0
+			water_drift_velocity = Vector3.ZERO
+			hud.refresh()
+			return true
+	return false
+
 func save_game() -> void:
-	if title_open or save_blocked:
+	if title_open or save_blocked or admin_active():
 		return
 	state.guide_started = true
 	var result := SAVE_SYSTEM.write(SAVE_PATH, state, boat.position, heading)
