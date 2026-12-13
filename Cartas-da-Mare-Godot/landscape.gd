@@ -2,6 +2,7 @@ extends RefCounted
 
 const SEGMENTS := 48
 const SCULPT = preload("res://mesh_craft.gd")
+const ARCHIPELAGO = preload("res://archipelago_assets.gd")
 # West and east headlands, rear depth, and erosion strength.
 const SHAPES := [
 	Vector4(1.08, 0.94, 1.02, 0.12), # Porto da Linha
@@ -100,8 +101,8 @@ static func coast(game: Node3D, island: Node3D, index: int) -> PackedVector2Arra
 		inner[i] = Vector3(0, 3.48, -10).lerp(turf[i], t)
 		var rear := smoothstep(1.9, 7.4, -inner[i].z - 10.0)
 		var elevation := lerpf(crest.x, crest.y, smoothstep(-4.0, 4.0, inner[i].x))
-		var spur := maxf(0.0, sin(angle * 4.0 + index * 0.8)) * (0.8 + elevation * 0.39)
-		inner[i].y += rear * (elevation + spur)
+		var relief := ARCHIPELAGO.relief(index, inner[i])
+		inner[i].y += rear * elevation * (0.45 + relief * 2.25)
 	var platform := perimeter(index, 3.48, Vector2(7.9, 4.2))
 	band(mesh, turf, inner, cover.darkened(0.055), stone, index + 2)
 	band(mesh, inner, platform, cover, cover.lightened(0.19), index + 3)

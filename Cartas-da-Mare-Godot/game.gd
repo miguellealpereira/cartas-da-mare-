@@ -19,12 +19,12 @@ const VOYAGE = preload("res://voyage.gd")
 const COASTAL_MODELS = preload("res://coastal_models.gd")
 const MARINE_MODELS = preload("res://marine_models.gd")
 const LANDSCAPE = preload("res://landscape.gd")
+const ARCHIPELAGO = preload("res://archipelago_assets.gd")
 const MODELS = preload("res://imported_models.gd")
 const FISHING_BOAT = preload("res://art/models/coastal_fishing_boat.glb")
 const LIGHTHOUSE_MODEL = preload("res://art/models/lighthouse.glb")
 const JETTY_MODEL = preload("res://art/models/jetty.glb")
 const BOATHOUSE_MODEL = preload("res://art/models/boathouse.glb")
-const BOULDER_MODEL = preload("res://art/models/boulder.glb")
 const LOGS_MODEL = preload("res://art/models/logs.glb")
 const CRATE_MODEL = preload("res://art/models/crate.glb")
 const BUOY_MODEL = preload("res://art/models/buoy.glb")
@@ -554,16 +554,20 @@ func build_port(port: Dictionary, index: int) -> void:
 		var rock_position := Vector3(rim.x, -0.28, -10.0 + rim.y)
 		if absf(rim.x) < 2.4 and rim.y > 0.0:
 			continue
-		MODELS.place(BOULDER_MODEL, island, rock_position, Vector3(2.4, 2.8, 2.15), bearing)
+		var rock: Mesh = ARCHIPELAGO.ROCKS[(index * 4 + i) % ARCHIPELAGO.ROCKS.size()]
+		ARCHIPELAGO.place(island, rock, rock_position, Vector3(1.67, 2.25, 1.67), bearing)
 		harbor_collision.add_rock(island.to_global(rock_position), 1.67 * ISLAND_SCALE)
 	if port.kind == "skull":
-		SKULL_ISLAND.build(self, island)
+		SKULL_ISLAND.build(island)
 		var heading_random := RandomNumberGenerator.new()
 		heading_random.seed = 125591
+		var reef_index := 0
 		for reef in SKULL_ISLAND.reefs():
 			var point := Vector3(reef.x, -0.52, reef.y)
-			var shape := Vector3(reef.z / 0.73, reef.w, reef.z * heading_random.randf_range(0.77, 1.0) / 0.76)
-			MODELS.place(BOULDER_MODEL, island, point, shape, heading_random.randf_range(-PI, PI))
+			var shape := Vector3(reef.z, reef.w, reef.z * heading_random.randf_range(0.84, 1.0))
+			var rock: Mesh = ARCHIPELAGO.ROCKS[reef_index % ARCHIPELAGO.ROCKS.size()]
+			ARCHIPELAGO.place(island, rock, point, shape, heading_random.randf_range(-PI, PI))
+			reef_index += 1
 			harbor_collision.add_rock(island.to_global(point), reef.z * ISLAND_SCALE)
 	var tree_counts: Array[int] = [6, 3, 8, 3, 2, 12, 0, 4, 5, 2, 10, 0]
 	for i in tree_counts[index]:

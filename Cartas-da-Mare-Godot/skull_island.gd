@@ -1,6 +1,7 @@
 extends RefCounted
 
 const CRAFT = preload("res://mesh_craft.gd")
+const ARCHIPELAGO = preload("res://archipelago_assets.gd")
 
 const REEF_COUNT := 54
 const CHANNEL := [
@@ -42,26 +43,14 @@ static func reefs() -> Array[Vector4]:
 		stones.append(Vector4(point.x, point.y, radius, random.randf_range(2.25, 7.9)))
 	return stones
 
-static func build(game: Node3D, island: Node3D) -> void:
-	var mesh := CRAFT.new()
-	var stone := Color("#797870")
-	mesh.ellipsoid(Vector3(0, 10.1, -10.5), Vector3(6.7, 6.9, 5.0), stone, 22, 12, 0.19)
-	mesh.ellipsoid(Vector3(0, 5.15, -6.7), Vector3(4.8, 2.7, 3.35), stone.darkened(0.14), 17, 8, 0.21)
-	for side in [-1.0, 1.0]:
-		mesh.ellipsoid(Vector3(side * 3.46, 8.8, -6.31), Vector3(2.15, 1.37, 1.54),
-			stone.lightened(0.06), 12, 6, 0.18)
-		mesh.ellipsoid(Vector3(side * 2.52, 11.15, -5.95), Vector3(2.20, 1.83, 1.31),
-			Color("#171c22"), 16, 8, 0.19, Basis(Vector3.BACK, side * 0.18))
-		mesh.ellipsoid(Vector3(side * 2.65, 12.43, -5.48), Vector3(2.27, 0.53, 0.71),
-			stone.lightened(0.12), 13, 6, 0.25, Basis(Vector3.BACK, side * 0.12))
-	mesh.triangle(Vector3(0, 10.35, -4.95), Vector3(-1.13, 8.56, -5.08),
-		Vector3(1.15, 8.52, -5.08), Color("#181e22"), Vector3.BACK)
-	mesh.ellipsoid(Vector3(0, 6.32, -3.88), Vector3(3.65, 1.07, 0.94), Color("#24282a"), 14, 6, 0.20)
-	for i in 7:
-		var x := (i - 3) * 0.86
-		mesh.ellipsoid(Vector3(x, 6.25 + sin(i * 1.4) * 0.17, -3.03 - absf(x) * 0.10),
-			Vector3(0.35, 0.71 + cos(i) * 0.14, 0.53), stone.lightened(0.16), 7, 4, 0.18)
-	CRAFT.attach(game, island, mesh.finish(), "Rocha em forma de caveira", 0.72)
+static func build(island: Node3D) -> void:
+	ARCHIPELAGO.place(island, ARCHIPELAGO.SKULL, Vector3(0, 6.0, -10.4), Vector3(3.1, 3.65, 3.2))
+	var lantern_glow := OmniLight3D.new()
+	lantern_glow.position = Vector3(2.8, 5.2, -2.9)
+	lantern_glow.light_color = Color("#ffd29e")
+	lantern_glow.light_energy = 2.3
+	lantern_glow.omni_range = 16.0
+	island.add_child(lantern_glow)
 
 static func bolt(parent: Node3D) -> MeshInstance3D:
 	var mesh := MeshInstance3D.new()
