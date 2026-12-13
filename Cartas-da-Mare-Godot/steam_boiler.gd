@@ -1,6 +1,7 @@
 extends RefCounted
 
 const CAPACITY := 112.0
+const BASE_BURN_RATE := 0.46
 const WOOD_HEAT := 27.0
 const COAL_HEAT := 53.0
 const WOOD_PRICE := 3
@@ -24,6 +25,6 @@ static func power(state: Dictionary, throttle: float, weather: float, upgraded: 
 	if not burning:
 		return 0.0
 	var efficiency := 0.79 if upgraded else 1.0
-	var cost := throttle * (0.30 + 0.70 * throttle) * (1.0 + weather * 0.29) * efficiency
+	var cost := BASE_BURN_RATE * throttle * (0.30 + 0.70 * throttle) * (1.0 + weather * 0.29) * efficiency
 	state.boiler_heat = maxf(0.0, float(state.boiler_heat) - cost * fuel_multiplier * delta)
 	return lerpf(0.46, 1.0, float(state.steam_pressure))

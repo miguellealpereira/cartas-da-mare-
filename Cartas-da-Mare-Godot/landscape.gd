@@ -92,24 +92,17 @@ static func coast(game: Node3D, island: Node3D, index: int) -> PackedVector2Arra
 	band(mesh, shelf, bedding, stone.darkened(0.075))
 	band(mesh, bedding, upper_bedding, stone.lightened(0.14), sand.darkened(0.22), index)
 	band(mesh, upper_bedding, turf, stone)
-	var crest: Vector2 = RIDGES[index]
-	# Add rear relief to the terrain mesh. The central platform stays level for buildings.
-	var inner := turf.duplicate()
-	for i in SEGMENTS:
-		var angle := TAU * i / SEGMENTS
-		var t := 0.82 + 0.035 * sin(angle * 5.0 + index)
-		inner[i] = Vector3(0, 3.48, -10).lerp(turf[i], t)
-		var rear := smoothstep(1.9, 7.4, -inner[i].z - 10.0)
-		var elevation := lerpf(crest.x, crest.y, smoothstep(-4.0, 4.0, inner[i].x))
-		var relief := ARCHIPELAGO.relief(index, inner[i])
-		inner[i].y += rear * elevation * (0.45 + relief * 2.25)
-	var platform := perimeter(index, 3.48, Vector2(7.9, 4.2))
-	band(mesh, turf, inner, cover.darkened(0.055), stone, index + 2)
-	band(mesh, inner, platform, cover, cover.lightened(0.19), index + 3)
+	# Back the joint between the cliff ring and the imported grid with an inset lip.
+	var lip: Array[Vector3] = []
+	for edge in turf:
+		var inset := edge.lerp(Vector3(0, edge.y, -10), 0.025)
+		inset.y -= 0.035
+		lip.append(inset)
+	band(mesh, turf, lip, cover.darkened(0.15))
+	add_imported_terrain(mesh, index, turf, cover)
 	var boundary := PackedVector2Array()
 	for i in SEGMENTS:
 		var next := (i + 1) % SEGMENTS
-		triangle(mesh, Vector3(0, 3.48, -10), platform[i], platform[next], cover.lightened(0.07 * sin(i * 1.8)))
 		triangle(mesh, Vector3(0, -1.3, -10), base[next], base[i], stone.darkened(0.25))
 		var point := island.to_global(shore[i])
 		boundary.append(Vector2(point.x, point.z))
@@ -124,6 +117,46 @@ static func coast(game: Node3D, island: Node3D, index: int) -> PackedVector2Arra
 	island.add_child(land)
 	dress_coast(game, island, land, index, stone, cover, sand)
 	return boundary
+
+static func fit_terrain_point(point: Vector3, rim: Array[Vector3], index: int) -> Vector3:
+	var radial := maxf(absf(point.x), absf(point.z))
+	var round_point := Vector2(point.x * sqrt(1.0 - point.z * point.z * 0.5),
+		point.z * sqrt(1.0 - point.x * point.x * 0.5))
+	var angle := fposmod(round_point.angle(), TAU) * SEGMENTS / TAU
+	var sector := floori(angle) % SEGMENTS
+	var edge := rim[sector].lerp(rim[(sector + 1) % SEGMENTS], fposmod(angle, 1.0))
+	var center := Vector3(0, 3.48, -10)
+	var result := center.lerp(edge, radial)
+	result.y = lerpf(center.y, edge.y, smoothstep(0.80, 1.0, radial))
+	var hinterland := smoothstep(0.8, 5.7, -result.z - 10.0)
+	var shoulder := smoothstep(5.0, 9.0, absf(result.x)) * 0.42
+	var borders := 1.0 - smoothstep(0.73, 1.0, radial)
+	var crest: Vector2 = RIDGES[index]
+	var scale_height := 2.2 + lerpf(crest.x, crest.y, smoothstep(-5, 5, result.x))
+	result.y += point.y * scale_height * maxf(hinterland, shoulder) * borders
+	return result
+
+static func add_imported_terrain(mesh: SurfaceTool, index: int, rim: Array[Vector3], cover: Color) -> void:
+	var source := ARCHIPELAGO.terrain(index)
+	for surface in source.get_surface_count():
+		var arrays := source.surface_get_arrays(surface)
+		var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+		var fitted := PackedVector3Array()
+		for point in vertices:
+			fitted.append(fit_terrain_point(point, rim, index))
+		var material := source.surface_get_material(surface) as StandardMaterial3D
+		var tint := cover if material == null else cover.lerp(material.albedo_color, 0.80)
+		for i in range(0, indices.size(), 3):
+			var a := fitted[indices[i]]
+			var b := fitted[indices[i + 1]]
+			var c := fitted[indices[i + 2]]
+			var shading := 0.07 * sin(a.x * 1.3 + a.z * 0.8)
+			# The dry ground faces upward regardless of the OBJ import winding.
+			if (b - a).cross(c - a).y > 0:
+				triangle(mesh, a, c, b, tint.lightened(shading))
+			else:
+				triangle(mesh, a, b, c, tint.lightened(shading))
 
 static func dress_coast(game: Node3D, island: Node3D, land: MeshInstance3D, index: int,
 		stone: Color, cover: Color, sand: Color) -> void:

@@ -1,0 +1,17 @@
+newmtl sand
+Kd 0.640 0.510 0.340
+
+newmtl grass
+Kd 0.290 0.390 0.250
+
+newmtl rock
+Kd 0.390 0.390 0.370
+
+newmtl snow
+Kd 0.760 0.820 0.830
+
+newmtl lava
+Kd 0.430 0.230 0.150
+
+newmtl cavity
+Kd 0.120 0.140 0.150

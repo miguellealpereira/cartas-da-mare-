@@ -551,11 +551,11 @@ func build_port(port: Dictionary, index: int) -> void:
 	for i in 4:
 		var bearing := i * TAU / 4.0 + index * 0.74
 		var rim := LANDSCAPE.outline(index, bearing) * Vector2(13.25, 8.25)
-		var rock_position := Vector3(rim.x, -0.28, -10.0 + rim.y)
+		var offshore := rim + rim.normalized() * 1.30
+		var rock_position := Vector3(offshore.x, -0.15, -10.0 + offshore.y)
 		if absf(rim.x) < 2.4 and rim.y > 0.0:
 			continue
-		var rock: Mesh = ARCHIPELAGO.ROCKS[(index * 4 + i) % ARCHIPELAGO.ROCKS.size()]
-		ARCHIPELAGO.place(island, rock, rock_position, Vector3(1.67, 2.25, 1.67), bearing)
+		ARCHIPELAGO.place_rock(island, index * 4 + i, rock_position, Vector3(1.67, 2.40, 1.67), bearing)
 		harbor_collision.add_rock(island.to_global(rock_position), 1.67 * ISLAND_SCALE)
 	if port.kind == "skull":
 		SKULL_ISLAND.build(island)
@@ -563,10 +563,9 @@ func build_port(port: Dictionary, index: int) -> void:
 		heading_random.seed = 125591
 		var reef_index := 0
 		for reef in SKULL_ISLAND.reefs():
-			var point := Vector3(reef.x, -0.52, reef.y)
+			var point := Vector3(reef.x, -0.42, reef.y)
 			var shape := Vector3(reef.z, reef.w, reef.z * heading_random.randf_range(0.84, 1.0))
-			var rock: Mesh = ARCHIPELAGO.ROCKS[reef_index % ARCHIPELAGO.ROCKS.size()]
-			ARCHIPELAGO.place(island, rock, point, shape, heading_random.randf_range(-PI, PI))
+			ARCHIPELAGO.place_rock(island, reef_index, point, shape, heading_random.randf_range(-PI, PI))
 			reef_index += 1
 			harbor_collision.add_rock(island.to_global(point), reef.z * ISLAND_SCALE)
 	var tree_counts: Array[int] = [6, 3, 8, 3, 2, 12, 0, 4, 5, 2, 10, 0]
