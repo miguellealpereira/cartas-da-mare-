@@ -896,6 +896,14 @@ func open_journal() -> void:
 				for i in int(game.state.dispatch):
 					var completed: Dictionary = game.data.dispatches[i]
 					section(completed.title, "Entrega registrada · " + game.ports[completed.port].name)
+			for letter: Dictionary in game.data.drift_letters:
+				if game.state.returned_letters.has(letter.id):
+					section(letter.name, letter.reply)
+				elif game.state.collected.has(letter.id):
+					section(letter.name, letter.note + "\nLeve o bilhete à Dona Iara.")
+					action(content, "Marcar Porto da Linha", game.mark.bind("port0"))
+				elif game.drift_visible(letter):
+					action(content, "Marcar pista · " + letter.name, game.mark.bind(letter.id))
 			if game.state.chapter >= 1:
 				postal_journal()
 			if game.state.known_errands.has("orchard"):
@@ -1196,7 +1204,16 @@ func talk_to(index: int, person: int) -> void:
 		harbor_line(harbor_content, "Nova anotação no diário. O botão do diário ficou destacado.")
 	if person == 0:
 		if index == game.state.chapter and index < 4:
-			harbor_option(harbor_content,"Entregar carta",game.deliver_letter.bind(index))
+			var delivery_names := ["Entregar carta a Iara", "Entregar lente a Bento", "Entregar recado a Lídia", "Entregar lente no farol"]
+			harbor_option(harbor_content, delivery_names[index], game.deliver_letter.bind(index))
+		if index == 0 and game.state.chapter >= 1:
+			if not game.state.collected.has("bilhete_vidro"):
+				harbor_line(harbor_content, "“Na travessia para as Conchas, procure um vidro preso a uma boia. Se achar algum bilhete, traga para mim.”")
+			for letter: Dictionary in game.data.drift_letters:
+				if game.state.returned_letters.has(letter.id):
+					harbor_line(harbor_content, letter.reply)
+				elif game.state.collected.has(letter.id):
+					harbor_option(harbor_content, "Mostrar · " + letter.name, return_drift_letter.bind(letter))
 		var dispatch: Dictionary = game.current_dispatch()
 		if not dispatch.is_empty() and dispatch.port == index:
 			if game.awaiting_aurora_bag():
@@ -1205,6 +1222,11 @@ func talk_to(index: int, person: int) -> void:
 				harbor_option(harbor_content, dispatch.button, game.finish_dispatch.bind(index))
 		port_services(index,harbor_content)
 	harbor_option(harbor_content,"Outras conversas",open_port.bind(index))
+
+func return_drift_letter(letter: Dictionary) -> void:
+	if game.return_drift_letter(letter):
+		talk_to(0, 0)
+		harbor_line(harbor_content, "Iara deu 2 lenhas para a próxima travessia.")
 
 func port_services(index: int, dialogue: VBoxContainer) -> void:
 	var site: Dictionary = game.ports[index]

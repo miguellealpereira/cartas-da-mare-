@@ -258,6 +258,26 @@
       ]
     }
   ],
+  "drift_letters": [
+  {
+    "id": "bilhete_vidro",
+    "name": "Garrafa do Vidro",
+    "x": 0.48,
+    "y": 0.695,
+    "chapter": 1,
+    "note": "Um desenho antigo da lente mostra três bolhas. No canto, alguém escreveu: ‘Três piscadas para dizer cheguei bem.’",
+    "reply": "Dona Iara põe o desenho ao lado da janela. “Foi a mãe deles que desenhou. Vou deixar minha lanterna acesa para responder.”"
+  },
+  {
+    "id": "bilhete_cafe",
+    "name": "Garrafa do Café",
+    "x": 0.55,
+    "y": 0.54,
+    "chapter": 2,
+    "note": "O papel traz uma receita de café com casca de laranja. No verso está escrito: ‘Lídia, a segunda xícara é sua.’",
+    "reply": "Dona Iara dobra a receita. “Eles tomavam esse café juntos antes de cada vigília. Vou mandar cascas secas na próxima barca.”"
+  }
+],
   "supplies": [
     {
       "x": 0.38,
@@ -347,13 +367,13 @@
       "id": "engine",
       "name": "Motor de corrente",
       "cost": 3,
-      "text": "Aumenta a velocidade de avanço."
+      "text": "Aumenta a velocidade de avanço e reduz em 21% o consumo com o mesmo acelerador."
     },
     {
       "id": "lamp",
       "name": "Lanterna de proa",
       "cost": 2,
-      "text": "Abre um cone de luz na neblina."
+      "text": "Ilumina a proa na neblina e revela o brilho das garrafas de mais longe."
     },
     {
       "id": "rudder",

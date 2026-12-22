@@ -266,6 +266,13 @@ func _draw() -> void:
 			var direction := Vector2.UP.rotated(PI*0.25+ray*PI*0.5)
 			draw_line(dot+direction*3.0,dot+direction*10.0,BLUE,1.4,true)
 		add_caption(creature.name,dot,13,BLUE)
+	for letter: Dictionary in game.data.drift_letters:
+		if game.drift_visible(letter):
+			var point := coordinates(game.at(letter))
+			draw_circle(point, 5.0, PAPER)
+			draw_circle(point, 3.6, RUST)
+			add_caption(letter.name, point, 13, RUST)
+			hits.append({"point": point, "id": letter.id})
 	var heading: float = game.heading
 	var bow := Vector2(cos(heading),sin(heading))
 	var stern := boat_point-bow*5.6

@@ -54,6 +54,7 @@ var data: Dictionary
 var ports: Array
 var postal_routes: Array
 var postal_buoy: Node3D
+var home_lantern: Node3D
 const INITIAL_STATE := {
 	"chapter": 0, "clock": 17.15, "wood": 0, "coal": 2, "coins": 5, "boiler_heat": 72.0, "steam_pressure": 0.65,
 	"hull_condition": 100.0, "hull_paint": "original", "owned_paints": ["original"], "yard_supplies": false,
@@ -63,7 +64,7 @@ const INITIAL_STATE := {
 	"sighting_places": {}, "ceramics": 0, "bells": 0, "found_relics": [],
 	"dispatch": 0, "aurora_bag": false,
 	"postal_route": "", "postal_observed": false, "postal_delivered": [],
-	"postal_notes": [], "postal_trips": 0,
+	"postal_notes": [], "postal_trips": 0, "returned_letters": [],
 	"guide_started": false, "known_ports": [], "known_fauna": [], "known_errands": [], "guide_seen": []
 }
 var state := INITIAL_STATE.duplicate(true)
@@ -548,6 +549,12 @@ func build_port(port: Dictionary, index: int) -> void:
 	island.position = at(port)
 	island.scale = Vector3.ONE * ISLAND_SCALE
 	add_child(island)
+	if index == 0:
+		home_lantern = Node3D.new()
+		island.add_child(home_lantern)
+		block(home_lantern, Vector3(2.5, 1.0, 3.45), Vector3(0.14, 1.8, 0.14), "#785839")
+		add_harbor_lamp(home_lantern, Vector3(2.5, 1.9, 3.45), 8.0, 1.9)
+		home_lantern.hide()
 	if port.kind == "floating_yard":
 		floating_yard = island
 		YARD.build(self, island)
@@ -874,12 +881,16 @@ func build_pickups() -> void:
 	MODELS.place(BUOY_MODEL, postal_buoy, Vector3(0, 0.53, 0), Vector3.ONE * 1.18)
 	add_harbor_lamp(postal_buoy, Vector3(0, 1.01, 0), 5.5, 0.78)
 	postal_buoy.hide()
-	for item in data.supplies + data.signals + data.relics + [data.dispatch_marker]:
+	for item in data.supplies + data.signals + data.relics + data.drift_letters + [data.dispatch_marker]:
 		var holder := Node3D.new()
 		holder.position = at(item)
 		add_child(holder)
 		inventory_nodes[item.id] = holder
-		if item.id.begins_with("coal"):
+		if item.id.begins_with("bilhete_"):
+			MODELS.place(BUOY_MODEL, holder, Vector3(0, 0.35, 0), Vector3.ONE * 0.53)
+			block(holder, Vector3(0, 0.67, 0), Vector3(0.23, 0.41, 0.23), "#e9bd78", 0.8)
+			holder.hide()
+		elif item.id.begins_with("coal"):
 			MODELS.place(CRATE_MODEL, holder, Vector3(0, 0.14, 0), Vector3.ONE * 1.36)
 			block(holder, Vector3(0, 0.46, 0), Vector3(0.48, 0.22, 0.46), "#222d32")
 		elif item.id.begins_with("wood"):
@@ -903,6 +914,27 @@ func build_wildlife() -> void:
 
 func update_lamps() -> void:
 	bow_lamp.visible = state.installed.has("lamp")
+	home_lantern.visible = state.chapter >= 4 or state.returned_letters.has("bilhete_vidro")
+
+func drift_visible(letter: Dictionary) -> bool:
+	return not title_open and state.boarded and state.chapter >= int(letter.chapter) and not state.collected.has(letter.id)
+
+func update_drift_letters() -> void:
+	for letter: Dictionary in data.drift_letters:
+		var holder: Node3D = inventory_nodes[letter.id]
+		holder.visible = drift_visible(letter) and sea_dist(letter) <= (65.0 if bow_lamp.visible else 28.0)
+		if holder.visible:
+			holder.position.y = wave(holder.position)
+			holder.rotation.z = sin(time * 1.8) * 0.19
+
+func return_drift_letter(letter: Dictionary) -> bool:
+	if dock_distance(ports[0]) >= 5.0 or not state.collected.has(letter.id) or state.returned_letters.has(letter.id):
+		return false
+	state.returned_letters.append(letter.id)
+	state.wood += 2
+	update_lamps()
+	save_game()
+	return true
 
 func update_lighthouse(night: float, weather: float) -> void:
 	var restored: bool = state.chapter >= 4 and not (film.get("port", -1) == 3 and film.get("line", 0) == 0)
@@ -1450,6 +1482,7 @@ func _physics_process(delta: float) -> void:
 		swimmer_waves.fill(Vector4.ZERO)
 		sea_material.set_shader_parameter("swimmer_waves", swimmer_waves)
 	update_dispatch_marker()
+	update_drift_letters()
 	update_postal_buoy()
 	clock_timer += delta
 	if clock_timer > 0.09:
@@ -1768,7 +1801,7 @@ func waypoint() -> Dictionary:
 		return {} if entry.is_empty() else ports[entry.port]
 	if target.begins_with("port"):
 		return ports[int(target.trim_prefix("port"))]
-	for item in data.supplies + data.signals + data.wildlife + data.relics:
+	for item in data.supplies + data.signals + data.wildlife + data.relics + data.drift_letters:
 		if item.id == target:
 			return item
 	return {}
@@ -1810,6 +1843,9 @@ func nearby() -> Dictionary:
 		for transmission in data.signals:
 			if not state.heard.has(transmission.id) and sea_dist(transmission) < 6.0:
 				return {"label":"Ouvir boia","transmission":transmission}
+	for letter: Dictionary in data.drift_letters:
+		if drift_visible(letter) and sea_dist(letter) < 6.0:
+			return {"label": "Recolher garrafa", "drift_letter": letter}
 	for i in ports.size():
 		if dock_distance(ports[i]) < 5.0:
 			return {"label":"Atracar","port":i}
@@ -1831,6 +1867,14 @@ func interact() -> void:
 		hud.notice("Carta náutica recebida · Toque no botão destacado")
 		hud.refresh()
 		save_game()
+	elif action.has("drift_letter"):
+		var letter: Dictionary = action.drift_letter
+		state.collected.append(letter.id)
+		if state.target == letter.id:
+			state.target = "mail"
+		update_drift_letters()
+		save_game()
+		hud.message("BILHETE À DERIVA", letter.name, letter.note)
 	elif action.has("dispatch_bag"):
 		state.aurora_bag = true
 		state.target = "mail"
@@ -1901,11 +1945,14 @@ func advance_film(skip: bool = false) -> void:
 		update_camera(0.0)
 		hud.show_film()
 		return
+	var first_delivery: bool = film.port == 0 and state.chapter == 1
 	if film.port == -1:
 		state.intro = true
 	film.clear()
 	update_lamps()
 	hud.close_film()
+	if first_delivery:
+		hud.notice("O diário tem uma pista de navegação para as Conchas.")
 	camera_heading = heading
 	camera_look = boat.position + forward(heading) * 3.0 + Vector3.UP * 1.35
 	camera.position = boat.position - forward(heading)*8.5 + Vector3.UP*3.2
