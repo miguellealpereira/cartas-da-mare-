@@ -1,6 +1,7 @@
 extends Node3D
 
 const HARBOR_COLLISION = preload("res://harbor_collision.gd")
+const LANDMARKS = preload("res://harbor_landmarks.gd")
 const SKULL_ISLAND = preload("res://skull_island.gd")
 const NIGHT_FOG = preload("res://night_fog.gd")
 const OCEAN = preload("res://ocean_waves.gd")
@@ -626,6 +627,7 @@ func build_port(port: Dictionary, index: int) -> void:
 			MODELS.place(BOATHOUSE_MODEL, island, Vector3(4.7, 3.0, -12.1), Vector3.ONE * 0.79, -0.19)
 	MODELS.place(JETTY_MODEL, island, Vector3(0, -0.03, 5.45), Vector3(1.58, 0.80, 1.18))
 	add_landing_steps(island)
+	LANDMARKS.build(self, island, port.kind)
 	harbor_collision.add_dock(Rect2(Vector2(island.position.x, island.position.z) - Vector2(1.40, 5.10) * ISLAND_SCALE, Vector2(2.80, DOCK_TIP + 5.10) * ISLAND_SCALE))
 	if port.kind != "skull":
 		block(island, Vector3(0, 3.69, -7.0), Vector3(0.16, 0.80, 0.16), "#684d38")
@@ -685,6 +687,7 @@ func build_boat() -> void:
 			part.set_surface_override_material(PAINT_SURFACE, coating)
 			paint_materials.append(coating)
 	build_chimney()
+	LANDMARKS.mark_boat(self, float_body)
 	block(float_body, Vector3(-1.37, 0.94, 0.56), Vector3(0.068, 1.28, 0.068), "#614734")
 	block(float_body, Vector3(-1.37, 1.55, 0.29), Vector3(0.068, 0.06, 0.60), "#614734")
 	lamp_pivot = Node3D.new()
