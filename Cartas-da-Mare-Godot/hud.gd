@@ -524,7 +524,9 @@ func refresh() -> void:
 	hold_button.visible = game.state.boarded
 	var percent := boiler_percent()
 	steam_percent_label.text = "%d%%" % percent
-	steam_label.text = "Vela auxiliar" if percent == 0 else ("Combustível baixo" if percent <= 18 else "Fornalha")
+	var duration: int = game.fuel_range_seconds()
+	steam_label.text = "Vela auxiliar" if percent == 0 else "~%d min %02d s" % [duration / 60, duration % 60]
+	steam_button.tooltip_text = "Tempo estimado com a fornalha atual e o acelerador no máximo"
 	steam_label.modulate = Color("#ffa989") if percent <= 18 else Color.WHITE
 	steam_meter.level = game.fuel_seconds() / preload("res://steam_boiler.gd").CAPACITY
 	boost_button.visible = game.state.boarded and game.state.installed.has("boost")

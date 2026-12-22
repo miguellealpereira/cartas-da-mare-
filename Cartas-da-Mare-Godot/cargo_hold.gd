@@ -1,5 +1,7 @@
 extends VBoxContainer
 
+const BOILER = preload("res://steam_boiler.gd")
+
 const PIECES := {"wood": "Lenha", "coal": "Carvão"}
 const WOOD = preload("res://art/cargo-wood.svg")
 const COAL = preload("res://art/cargo-coal.svg")
@@ -65,13 +67,13 @@ func setup() -> void:
 func refresh(message: String = "") -> void:
 	var state: Dictionary = hud.game.state
 	for key: String in PIECES:
-		slots[key].text = "%s  ×%d" % [PIECES[key], state[key]]
+		slots[key].text = "%s ×%d · +%d" % [PIECES[key], state[key], int(BOILER.heat_for(key))]
 		slots[key].disabled = state[key] == 0
 	slots.coins.text = "Moedas  ×%d" % state.coins
 	slots.mail.text = "Encomenda a bordo" if not hud.game.active_postal_route().is_empty() else "Sem encomenda"
 	slots.coins.disabled = true
 	slots.mail.disabled = true
-	fire.text = "Fornalha\n%d%%" % hud.boiler_percent()
+	fire.text = "Fornalha\n%d%% · Cabe %d" % [hud.boiler_percent(), floori(BOILER.heat_room(state))]
 	status.text = message if not message.is_empty() else "Arraste combustível até a fornalha ou toque no item e depois no fogo."
 
 func select_fuel(key: String) -> void:
@@ -83,9 +85,14 @@ func stoke() -> void:
 	if fuel.is_empty():
 		refresh("Escolha lenha ou carvão para abastecer.")
 		return
+	var room := BOILER.heat_room(hud.game.state)
+	var heat := BOILER.heat_for(fuel)
+	if room < heat:
+		refresh("Cabem %d de calor e esta peça fornece %d. Use um pouco da carga primeiro." % [floori(room), int(heat)])
+		return
 	var added: bool = hud.game.stoke_boiler(fuel)
 	fuel = ""
-	refresh("Fornalha abastecida." if added else "A fornalha já está cheia.")
+	refresh("Fornalha abastecida." if added else "Combustível indisponível.")
 	hud.refresh()
 
 func _input(event: InputEvent) -> void:

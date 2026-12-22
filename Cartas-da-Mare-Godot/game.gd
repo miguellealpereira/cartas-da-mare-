@@ -815,6 +815,10 @@ func boost_engine() -> void:
 func fuel_seconds() -> float:
 	return state.boiler_heat
 
+func fuel_range_seconds() -> int:
+	var throttle := 0.66 if state.steam_economy else 1.0
+	return ceili(state.boiler_heat / BOILER.burn_rate(throttle, current_weather(), state.installed.has("engine")))
+
 func toggle_anchor() -> void:
 	if title_open or not state.boarded or hud.modal_open():
 		return
@@ -1866,7 +1870,7 @@ func deliver_letter(index: int) -> void:
 	state.chapter += 1
 	state.coins += 4
 	story_discoveries()
-	if state.chapter == 4:
+	if state.chapter == 4 or state.target == "port%d" % index:
 		state.target = "mail"
 	save_game()
 	start_film(ports[index].title,data.storyScenes[index],index,"CARTA %d DE 4" % state.chapter)
@@ -1981,21 +1985,28 @@ func restore() -> void:
 	var stored: Array = saved.boat
 	if stored.size() == 2 and LIMITS.has_point(Vector2(stored[0], stored[1])):
 		boat.position = Vector3(stored[0], 0, stored[1])
-		if boat.position.distance_to(skull_position) < 60.0 * ISLAND_SCALE:
-			var point := Vector2(boat.position.x, boat.position.z)
-			if harbor_collision.blocks(point, point, false):
-				var nearest := Vector3.INF
-				var closest_sq := INF
-				for step in SKULL_ISLAND.CHANNEL:
-					var candidate := skull_position + Vector3(step.x, 0.0, step.y) * ISLAND_SCALE
-					var distance_sq := candidate.distance_squared_to(boat.position)
-					if distance_sq < closest_sq and can_sail(candidate, false):
-						nearest = candidate
-						closest_sq = distance_sq
-				if nearest.is_finite():
-					boat.position = nearest
+		if not can_sail(boat.position, false):
+			boat.position = recover_berth(boat.position)
+			if save_message.is_empty():
+				save_message = "O barco foi reposicionado em água navegável."
 	heading = saved.heading
 	camera_heading = heading
+
+func recover_berth(position: Vector3) -> Vector3:
+	if position.distance_to(skull_position) < 60.0 * ISLAND_SCALE:
+		var nearest := Vector3.INF
+		for step in SKULL_ISLAND.CHANNEL:
+			var candidate := skull_position + Vector3(step.x, 0, step.y) * ISLAND_SCALE
+			if can_sail(candidate, false) and candidate.distance_squared_to(position) < nearest.distance_squared_to(position):
+				nearest = candidate
+		if nearest.is_finite():
+			return nearest
+	for radius in range(2, 81, 2):
+		for sector in 24:
+			var candidate := position + forward(TAU * sector / 24.0) * radius
+			if can_sail(candidate, false):
+				return candidate
+	return at(ports[DEPARTURE_PORT]) + Vector3(3.7, 0, 5.8) * ISLAND_SCALE
 
 func admin_unlocked() -> bool:
 	return valid_admin_code(FileAccess.get_file_as_string(ADMIN_FILE))
@@ -2020,7 +2031,11 @@ func begin_admin_test() -> bool:
 	if admin_active() or title_open or not film.is_empty() or not admin_unlocked():
 		return false
 	save_game()
-	admin_snapshot = {"state": state.duplicate(true), "position": boat.position, "heading": heading}
+	admin_snapshot = {
+		"state": state.duplicate(true), "position": boat.position, "heading": heading,
+		"boost_remaining": boost_remaining, "boost_cooldown": boost_cooldown,
+		"impact_lock": impact_lock,
+	}
 	hud.refresh()
 	return true
 
@@ -2031,12 +2046,13 @@ func end_admin_test() -> void:
 	state = admin_snapshot.state
 	boat.position = admin_snapshot.position
 	heading = admin_snapshot.heading
+	boost_remaining = admin_snapshot.boost_remaining
+	boost_cooldown = admin_snapshot.boost_cooldown
+	impact_lock = admin_snapshot.impact_lock
 	admin_snapshot.clear()
 	test_speed = 1.0
 	test_infinite_fuel = false
 	test_weather = -1.0
-	boost_remaining = 0.0
-	boost_cooldown = 0.0
 	speed = 0.0
 	water_drift_velocity = Vector3.ZERO
 	courier.visible = not state.boarded
@@ -2080,3 +2096,9 @@ func _notification(what: int) -> void:
 		hud.go_back()
 	if (what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_WM_CLOSE_REQUEST) and boat != null:
 		save_game()
+
+func _exit_tree() -> void:
+	for channel in [surf, beach_audio, rain_audio, music, title_music, skull_music, skull_thunder]:
+		if is_instance_valid(channel):
+			channel.stop()
+			channel.stream = null
